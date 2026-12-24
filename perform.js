@@ -13,6 +13,7 @@ window.SP_PERF = (() => {
     patterns:S.patterns, pads:S.slots.map(clonePadSnap), bass:S.bass, genre:S.curGenre || null}));
   function applyData(scene) {
     const s = JSON.parse(JSON.stringify(scene));
+    if (s.preset) s.pads.forEach((pad, i) => { resetPad(i); if (S.slots[i].user) s.pads[i] = null; });
     S.bpm = s.bpm; S.swing = s.swing; S.pat = s.pat; S.patterns = s.patterns; S.curGenre = s.genre;
     S.bass = SP_BASS.normalize(s.bass); S.bassNext = null; S.patNext = null;
     delete S.params.mx; Object.assign(S.params, s.params);
@@ -31,8 +32,21 @@ window.SP_PERF = (() => {
   function recall(i) {
     if (!scenes[i]) return toast('این Scene خالی است');
     current = i;
-    if (S.playing) { S.sceneNext = i; paint(); return; }
-    pushUndo(); applyData(scenes[i]); applyScreen();
+    queue(scenes[i], i);
+  }
+  function queue(data, index) {
+    if (S.playing) { S.sceneNext = {data, index}; paint(); return; }
+    pushUndo(); applyData(data); applyScreen();
+  }
+  function playScene(data, name) {
+    current = -1; queue(data, -1);
+    toast(name + (S.playing ? ' از میزان بعد' : ''));
+  }
+  function fillScenes(list, name) {
+    if (locked) return toast('اول قفل را باز کنید');
+    if (scenes.some(Boolean) && !confirm('چهار Scene ذخیره‌شده با ' + name + ' جایگزین شوند؟')) return;
+    scenes = JSON.parse(JSON.stringify(list)); write(SCENE_KEY, scenes); current = -1; paint();
+    toast(name + ' در Scene 1 تا 4 قرار گرفت');
   }
   function scene(i) {
     if (saving) {
@@ -48,14 +62,16 @@ window.SP_PERF = (() => {
   }
   // Called by the scheduler right before the first step of a bar is scheduled.
   function barStart(t) {
-    if (S.sceneNext != null) {
-      const i = S.sceneNext; S.sceneNext = null;
-      pushUndo(); applyData(scenes[i]); setTimeout(applyScreen, laterAt(t));
+    if (S.sceneNext) {
+      const next = S.sceneNext; S.sceneNext = null;
+      pushUndo(); applyData(next.data); setTimeout(applyScreen, laterAt(t));
     }
+    if (S.bassPresetNext) { const key = S.bassPresetNext; S.bassPresetNext = null; SP_PRESETS.applyBassNow(key); }
     if (S.patNext != null) { S.pat = S.patNext; S.patNext = null; setTimeout(refreshAll, laterAt(t)); }
   }
   function stopped() {
-    if (S.sceneNext != null) { const i = S.sceneNext; S.sceneNext = null; applyData(scenes[i]); applyScreen(); }
+    if (S.sceneNext) { const next = S.sceneNext; S.sceneNext = null; applyData(next.data); applyScreen(); }
+    if (S.bassPresetNext) { const key = S.bassPresetNext; S.bassPresetNext = null; SP_PRESETS.applyBassNow(key); }
     if (S.patNext != null) { S.pat = S.patNext; S.patNext = null; refreshAll(); }
   }
 
@@ -195,13 +211,13 @@ window.SP_PERF = (() => {
     document.querySelectorAll('.scene-btn').forEach((b, i) => {
       b.classList.toggle('filled', !!scenes[i]);
       b.classList.toggle('lit', i === current);
-      b.classList.toggle('queued', i === S.sceneNext);
+      b.classList.toggle('queued', !!S.sceneNext && i === S.sceneNext.index);
     });
     id('sceneSaveBtn').classList.toggle('lit', saving);
     id('lockBtn').classList.toggle('lit', locked);
     id('lockBtn').textContent = locked ? '🔒 قفل است' : '🔓 قفل اجرا';
   }
-  function reset() { releaseAll(); S.sceneNext = null; S.patNext = null; current = -1; paint(); }
+  function reset() { releaseAll(); S.sceneNext = null; S.bassPresetNext = null; S.patNext = null; current = -1; paint(); }
   function wire() {
     document.querySelectorAll('.scene-btn').forEach((b, i) => b.addEventListener('click', () => scene(i)));
     id('sceneSaveBtn').addEventListener('click', () => { saving = !saving; paint(); if (saving) toast('یک شماره را بزنید تا حالت فعلی ذخیره شود'); });
@@ -223,6 +239,7 @@ window.SP_PERF = (() => {
       if (locked && (((e.ctrlKey || e.metaKey) && ['KeyZ','KeyY'].includes(e.code)) || (e.shiftKey && /^Digit[1-4]$/.test(e.code)))) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
     window.addEventListener('drop', e => { if (locked) { e.preventDefault(); e.stopPropagation(); } }, true);
+    id('moreBtn').addEventListener('click', () => id('moreBtn').setAttribute('aria-expanded', id('perfBar').classList.toggle('more')));
     id('tapBtn').addEventListener('click', () => tap());
     id('fileRecBtn').addEventListener('click', toggleFile);
     id('midiLearnBtn').addEventListener('click', async () => {
@@ -232,7 +249,7 @@ window.SP_PERF = (() => {
     });
     paint();
   }
-  const api = {wire, selectPattern, barStart, stopped, connect, connectMidi, message, reset, tap, lastRecording:0, get locked() { return locked; }};
+  const api = {wire, playScene, fillScenes, selectPattern, barStart, stopped, connect, connectMidi, message, reset, tap, lastRecording:0, get locked() { return locked; }};
   return api;
 })();
 SP_PERF.wire();

@@ -1948,7 +1948,7 @@ function resetSound(){
   Object.assign(S.params, JSON.parse(FACTORY.params));
   if (GENRES[S.curGenre]) Object.assign(S.params, GENRES[S.curGenre].fx);
   const d = SP_BASS.defaults();
-  for (const k of ['level','cutoff','reso','env','drive','wave']) S.bass[k] = d[k];
+  for (const k of ['level','cutoff','reso','env','drive','wave','gate','detune']) S.bass[k] = d[k];
   $('#fxFltType').value = 'lowpass'; if (S.flt) S.flt.type = 'lowpass';
   $('#djXfade').value = 0; $('#xfadeV').textContent = '0%';
   if (S.padBus) S.padBus.gain.value = 0.62;

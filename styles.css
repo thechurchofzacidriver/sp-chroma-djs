@@ -914,3 +914,13 @@ html, body {
   .perf-bar .perf-lab { display: none; }
   .perf-bar .hw-btn { padding: 2px 8px; font-size: 12px; }
 }
+
+.preset-grp select { min-height: 30px; height: 30px; font-size: 12px; max-width: 130px; }
+@media (max-width: 900px) { .preset-grp { width: 100%; justify-content: center; } .preset-grp select { flex: 1 1 0; min-width: 0; } }
+
+.mob-more { display: none !important; }
+@media (max-width: 900px) {
+  .mob-more { display: inline-block !important; }
+  .perf-bar > .preset-grp, .perf-bar > .perf-tools { display: none; }
+  .perf-bar.more > .preset-grp, .perf-bar.more > .perf-tools { display: flex; }
+}

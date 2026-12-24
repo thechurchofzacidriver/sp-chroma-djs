@@ -15,7 +15,7 @@ JS = r"""async () => {
   const check = (ok, name) => { if (!ok) fail.push(name); };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const state = () => JSON.stringify([S.params, S.slots.map(s => { const {data, buf, bufPP, bufRev, pitch, start, end, ...r} = s; return Object.entries(r).sort(); }),
-    ['level','cutoff','reso','env','drive','wave'].map(k => S.bass[k])]);
+    ['level','cutoff','reso','env','drive','wave','gate','detune'].map(k => S.bass[k])]);
   const change = (sel, value) => { const e = document.querySelector(sel); e.value = value; e.dispatchEvent(new Event('change', {bubbles:true})); };
   const render = async () => (await window.renderCurrentLoopOffline({bars:1})).rendered.getChannelData(0).slice();
   const differs = (a, b) => { let d = 0, n = 0; for (let i = 0; i < a.length; i++) { d += (a[i]-b[i])**2; n += a[i]**2; } return Math.sqrt(d / n); };

@@ -84,8 +84,14 @@
       <button id="hold-lpf" class="hw-btn hold-btn" type="button" title="کلید 8">LPF</button>
       <button id="hold-hpf" class="hw-btn hold-btn" type="button" title="کلید 9">HPF</button>
       <button id="hold-echo" class="hw-btn hold-btn" type="button" title="کلید 0">ECHO</button>
+      <button id="moreBtn" class="hw-btn mob-more" type="button" aria-expanded="false">⋯ آماده‌ها</button>
     </div>
-    <div class="perf-grp">
+    <div class="perf-grp preset-grp" role="group" aria-label="آماده‌ها">
+      <select id="presetScene" class="hw-select" aria-label="صحنه‌ی آماده"><option value="">صحنه‌ی آماده…</option></select>
+      <select id="presetKit" class="hw-select" aria-label="کیت پدها"><option value="">کیت پد…</option></select>
+      <select id="presetBass" class="hw-select" aria-label="بیس‌لاین آماده"><option value="">بیس آماده…</option></select>
+    </div>
+    <div class="perf-grp perf-tools">
       <button id="tapBtn" class="hw-btn" type="button" title="با ضرب آهنگ چند بار بزنید">TAP</button>
       <button id="fileRecBtn" class="hw-btn" type="button" title="ضبط خروجی در یک فایل صوتی">⏺ ضبط فایل</button>
       <button id="midiLearnBtn" class="hw-btn" type="button" title="وصل‌کردن ناب‌های کنترلر به برنامه">🎛 MIDI learn</button>
@@ -587,5 +593,6 @@
 <script src="knobs-ui.js"></script>
 <script src="bass-ui.js"></script>
 <script src="perform.js"></script>
+<script src="presets.js"></script>
 </body>
 </html>

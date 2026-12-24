@@ -37,9 +37,9 @@ async def run():
             await page.click("#sceneSaveBtn"); await page.click("#scene1")
             await js("S.bpm = 150; S.bass.pat = 3; S.slots[0].pitchSt = 5; S.patterns[0].steps[2][1] = true; S.params.mx = {gritty: 1}")
             await page.click("#sceneSaveBtn"); await page.click("#scene2")
-            await page.click("#playBtn")
+            await page.click("#playBtn"); await page.wait_for_timeout(400)
             await page.click("#scene1")
-            check(await js("S.sceneNext === 0 && S.bpm === 150"), "scene waits for the bar")
+            check(await js("S.sceneNext.index === 0 && S.bpm === 150"), "scene waits for the bar")
             await page.wait_for_timeout(2500)
             check(await js("S.sceneNext == null && S.bpm !== 150 && S.bass.pat === 0 && S.slots[0].pitchSt === 0 && !S.patterns[0].steps[2][1] && !S.params.mx"), "scene 1 recalled")
             await page.click("#stopBtn"); await page.click("#scene2")
@@ -94,6 +94,7 @@ async def run():
             check(tones[0] > 2 and tones[1] < 0.5, f"bass tone {tones}")
 
             # Recording produces a real file.
+            if width <= 900: await page.click("#moreBtn")
             async with page.expect_download() as info:
                 await page.click("#fileRecBtn"); await page.wait_for_timeout(1800); await page.click("#fileRecBtn")
             download = await info.value
@@ -121,8 +122,46 @@ async def run():
             # Tap tempo: four taps 500 ms apart are 120 BPM.
             check(await js("(() => { [10000, 10500, 11000, 11500].forEach(t => SP_PERF.tap(t)); return S.bpm === 120; })()"), "tap tempo")
 
+            # Ready-made bass, kits, scenes and sets.
+            choose = lambda sel, v: page.select_option(sel, v)
+            info2 = await js("""async () => {
+                const out = {silent:[], unstable:[]};
+                const render = async () => (await renderCurrentLoopOffline({bars:1})).rendered.getChannelData(0);
+                const rms = d => Math.sqrt(d.reduce((a, v) => a + v * v, 0) / d.length);
+                const pick = (sel, v) => { const e = document.querySelector(sel); e.value = v; e.dispatchEvent(new Event('change')); };
+                const sound = () => JSON.stringify([S.bpm, S.swing, S.params, S.patterns, S.slots.map(clonePadSnap), S.bass]);
+                for (const k in SP_PRESETS.SCENES) {
+                    pick('#presetScene', 'scene:' + k); const first = sound();
+                    if (rms(await render()) < 0.01) out.silent.push(k);
+                    S.slots[0].drive = 1; S.bass.cutoff = 1; S.params.cutoff = 300;
+                    pick('#presetScene', 'scene:' + k); if (sound() !== first) out.unstable.push(k);
+                }
+                S.patterns[S.pat].steps.forEach(r => r.fill(false));
+                for (const k in SP_PRESETS.BASS) { pick('#presetBass', 'bass:' + k); if (rms(await render()) < 0.01) out.silent.push('bass ' + k); }
+                for (const k in SP_PRESETS.KITS) { pick('#presetKit', 'kit:' + k); const a = sound(); S.slots[3].cutoff = 200; pick('#presetKit', 'kit:' + k); if (sound() !== a) out.unstable.push('kit ' + k); }
+                return out; }""")
+            check(not info2["silent"] and not info2["unstable"], f"presets {info2}")
+            await page.click("#playBtn"); await page.wait_for_timeout(400); await choose("#presetBass", "bass:acid")
+            check(await js("S.bassPresetNext === 'acid'"), "bass preset waits for the bar")
+            await page.wait_for_timeout(3600)
+            check(await js("!S.bassPresetNext && S.bass.reso > 0.8"), "bass preset applied")
+            await choose("#presetScene", "scene:trap"); await page.wait_for_function("!S.sceneNext && S.bpm === 140", timeout=8000)
+            check(await js("S.bpm === 140 && !S.sceneNext"), "ready scene on the bar")
+            await page.click("#stopBtn")
+            page.once("dialog", lambda d: asyncio.ensure_future(d.dismiss()))
+            await choose("#presetScene", "set:techno"); await page.wait_for_timeout(200)
+            await page.click("#scene1")
+            check(await js("S.bpm !== 130"), "declined set keeps saved scenes")
+            page.once("dialog", lambda d: asyncio.ensure_future(d.accept()))
+            await choose("#presetScene", "set:techno"); await page.wait_for_timeout(200)
+            await page.click("#scene4")
+            check(await js("S.bpm === 130 && S.bass.on && S.bass.reso > 0.8"), "set fills four scenes")
+            await page.click("#scene1")
+            check(await js("!S.bass.on && !S.patterns[0].steps[1].some(Boolean)"), "intro scene")
+            await page.click("#scene2"); await page.click("#scene1"); await page.click("#scene2")
+
             await page.reload(wait_until="networkidle")
-            check(await js("document.querySelectorAll('.scene-btn.filled').length === 2"), "scenes survive reload")
+            check(await js("document.querySelectorAll('.scene-btn.filled').length === 4"), "scenes survive reload")
             await page.screenshot(path=f"/home/claude/t/perf-{width}.png")
             print(f"{width}x{height}: failures={fails} errors={errors[:3]}")
             if fails or errors: bad.append(width)

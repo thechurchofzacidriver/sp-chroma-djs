@@ -17,7 +17,7 @@ window.SP_BASS = (() => {
     return p;
   }
   function defaults() {
-    return {on:true, pat:0, root:9, scale:'minor', level:0.8, cutoff:0.38, reso:0.45, env:0.5, drive:0.3, wave:'sawtooth',
+    return {on:true, pat:0, root:9, scale:'minor', level:0.8, cutoff:0.38, reso:0.45, env:0.5, drive:0.3, wave:'sawtooth', gate:1, detune:0,
       patterns:[demoPattern(), ...Array.from({length:7}, emptyPattern)]};
   }
   function normalize(saved) {
@@ -36,23 +36,27 @@ window.SP_BASS = (() => {
 
   function createVoice(ctx, dest) {
     const osc = ctx.createOscillator(), sub = ctx.createOscillator();
+    const osc2 = ctx.createOscillator(), twin = ctx.createGain(); osc2.type = 'sawtooth'; twin.gain.value = 0;
     const subGain = ctx.createGain(), mix = ctx.createGain();
     const flt = ctx.createBiquadFilter(), flt2 = ctx.createBiquadFilter();
     const shaper = ctx.createWaveShaper(), amp = ctx.createGain(), out = ctx.createGain();
     osc.type = 'sawtooth'; sub.type = 'sine';
     flt.type = flt2.type = 'lowpass';
     mix.gain.value = 0.5; subGain.gain.value = 0.7; amp.gain.value = 0;
-    osc.connect(mix); sub.connect(subGain);
+    osc.connect(mix); osc2.connect(twin); twin.connect(mix); sub.connect(subGain);
     mix.connect(flt); flt.connect(flt2); flt2.connect(shaper); shaper.connect(amp);
     subGain.connect(amp); amp.connect(out); out.connect(dest);
-    osc.start(); sub.start();
+    osc.start(); osc2.start(); sub.start();
     let drive = -1;
     let tone = 1;
     const cut = b => 70 * Math.pow(80, b.cutoff) * tone;
 
     function update(b, live) {
-      if (osc.type !== b.wave) osc.type = b.wave;
+      if (osc.type !== b.wave) osc.type = osc2.type = b.wave;
       const t = ctx.currentTime;
+      const d = b.detune || 0;
+      osc.detune.setTargetAtTime(-d, t, 0.02); osc2.detune.setTargetAtTime(d, t, 0.02);
+      twin.gain.setTargetAtTime(d ? 1 : 0, t, 0.02);
       flt.Q.setTargetAtTime(0.7 + b.reso * 14, t, 0.02);
       flt2.Q.value = 0.7;
       out.gain.setTargetAtTime(b.level * 0.75, t, 0.02);
@@ -74,7 +78,7 @@ window.SP_BASS = (() => {
       const base = cut(b);
       const peak = Math.min(16000, base * Math.pow(2, b.env * 5 * (step.acc ? 1.25 : 1)));
       amp.gain.cancelScheduledValues(t);
-      for (const [o, mul] of [[osc, 1], [sub, 0.5]]) {
+      for (const [o, mul] of [[osc, 1], [osc2, 1], [sub, 0.5]]) {
         o.frequency.cancelScheduledValues(t);
         if (glide) o.frequency.setTargetAtTime(f * mul, t, 0.028);
         else o.frequency.setValueAtTime(f * mul, t);
@@ -88,7 +92,8 @@ window.SP_BASS = (() => {
         }
       }
       // A slide note rings on until the next note cancels this release.
-      amp.gain.setTargetAtTime(0, t + dur * (step.slide ? 1.7 : 0.75), 0.018);
+      const gate = b.gate || 1;
+      amp.gain.setTargetAtTime(0, t + dur * (step.slide ? Math.max(1.7, gate) : 0.75 * gate), 0.018);
     }
     function stop() {
       const t = ctx.currentTime;

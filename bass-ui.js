@@ -28,7 +28,7 @@
   };
   const root = select('نت پایه', SP_BASS.ROOTS.map((n, i) => [i, n]), v => { S.bass.root = +v; });
   const scale = select('گام', Object.keys(SP_BASS.SCALES).map(k => [k, k]), v => { S.bass.scale = v; });
-  const wave = select('شکل موج', [['sawtooth','Saw'],['square','Square'],['triangle','Tri']], v => { S.bass.wave = v; });
+  const wave = select('شکل موج', [['sawtooth','Saw'],['square','Square'],['triangle','Tri'],['sine','Sine']], v => { S.bass.wave = v; });
   const clear = button('sm-btn', 'پاک‌کردن', () => { pushUndo(); S.bass.patterns[S.bass.pat] = SP_BASS.emptyPattern(); changed(); });
   bar.append(power, chips, root, scale, wave, clear);
 
@@ -107,6 +107,7 @@
 
   window.SP_BASS_UI = {
     render,
+    knobs: () => ['cutoff','reso','env','drive','level'].forEach(k => window.__spKnobs['bass-' + k].sync()),
     step: s => cells.forEach((col, i) => col.forEach(c => c.classList.toggle('play', i === s)))
   };
   render();
