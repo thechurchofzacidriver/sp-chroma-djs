@@ -32,9 +32,9 @@
   ].map(m => ({
     ...m,
     defNorm: 0,
-    getNorm: () => (typeof window.__spGetPadMacro === 'function' ? window.__spGetPadMacro(m.key) : 0),
-    setNorm: n => { if (typeof window.__spSetPadMacro === 'function') window.__spSetPadMacro(m.key, n); },
-    onCommit: () => { if (typeof window.__spPreviewPadMacro === 'function') window.__spPreviewPadMacro(); },
+    getNorm: () => (typeof window.__spGetMacro === 'function' ? window.__spGetMacro(m.key) : 0),
+    setNorm: n => { if (typeof window.__spSetMacro === 'function') window.__spSetMacro(m.key, n); },
+    onCommit: () => saveState(),
     fmtNorm: n => Math.round(n * 100) + '%'
   }));
 
@@ -63,6 +63,7 @@
   }
 
   const registry = [];
+  window.__spMountKnob = (container, def) => mountKnob(container, def);
 
   function mountKnob(container, def, opts = {}) {
     const el = def.inputId ? document.getElementById(def.inputId) : null;

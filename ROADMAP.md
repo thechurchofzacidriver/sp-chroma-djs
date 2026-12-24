@@ -5,7 +5,7 @@
 | فاز | کار | نتیجه برای کاربر | task | وضعیت |
 |---|---|---|---|---|
 | 0 | جمع‌کردن PR شماره‌ی 1 | تب‌ها، XY/DRIVE و sliderها درست | `docs/tasks/00-merge-pr1.md` | ☑ |
-| 1 | موتور bass و دنباله‌ی نت | bassline واقعی، جدا از الگوی درام | `docs/tasks/01-bass-engine.md` | ☐ |
+| 1 | موتور bass و دنباله‌ی نت | bassline واقعی، جدا از الگوی درام | `docs/tasks/01-bass-engine.md` | ☑ |
 | 2 | piano roll | نوشتن و ویرایش نت، accent و slide | `docs/tasks/02-piano-roll.md` | ☐ |
 | 3 | سبک‌های bass و تاس هوشمند | ساخت سریع bassline موسیقایی | `docs/tasks/03-bass-styles.md` | ☐ |
 | 4 | صفحه‌ی اجرای زنده | تعویض سر میزان و knobهای bass | `docs/tasks/04-performance.md` | ☐ |

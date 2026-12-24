@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = 'sp-chroma-djs-v4.3.0';
+const CACHE_NAME = 'sp-chroma-djs-v5.0.0';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,9 @@ const ASSETS = [
   './audio-engine.js',
   './smart-dice.js',
   './scheduler-worker.js',
+  './fx-stage.js',
+  './bass-engine.js',
+  './bass-ui.js',
   './app.js',
   './knobs-ui.js',
   './manifest.json',

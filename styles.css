@@ -576,7 +576,7 @@ html, body {
 }
 
 .xy-pad {
-  position: relative; flex: 1 1 auto; min-height: 140px;
+  position: relative; flex: 1 1 auto; min-height: 100px;
   border-radius: 10px;
   background:
     radial-gradient(circle at 60% 35%, rgba(34,211,238,0.18), transparent 55%),
@@ -619,9 +619,9 @@ html, body {
   padding: 6px 4px; background: var(--bg-panel-deep); border: 1px solid var(--panel-border);
   border-radius: 10px; flex: 0 0 auto; direction: ltr;
 }
-.macro-knobs-rack .knob-ctrl { width: 78px; height: 78px; }
-.macro-knobs-rack .knob-well { width: 54px; height: 54px; }
-.macro-knobs-rack .knob-cap { width: 46px; height: 46px; }
+.macro-knobs-rack .knob-ctrl { width: 66px; height: 66px; }
+.macro-knobs-rack .knob-well { width: 46px; height: 46px; }
+.macro-knobs-rack .knob-cap { width: 40px; height: 40px; }
 .macro-knobs-rack .knob-val { order: 1; font-size: 13px; font-weight: 800; }
 .macro-knobs-rack .knob-lbl { order: 2; font-size: 13px; font-weight: 800; color: var(--text-1); }
 .macro-knobs-rack .knob-unit { gap: 2px; padding: 2px 0; min-width: 0; }
@@ -843,4 +843,43 @@ html, body {
   .tb-bpm { order: 6; flex: 0 0 auto; padding: 0 2px; gap: 2px; }
   .tb-bpm .bpm-mini { display: inline-flex; justify-content: center; align-items: center; width: 44px; height: 44px; }
   #menuBtn { order: 7; }
+}
+
+/* ================= BASS VIEW ================= */
+.bass-views { display: flex; gap: 4px; }
+.bass-pane { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 6px; }
+.seq-panel.show-bass .bass-pane { display: flex; }
+.seq-panel.show-bass .seq-lanes, .seq-panel.show-bass .seq-quick-fx, .seq-panel.show-bass .drum-matrix-wrap,
+.seq-panel.show-bass .steps-wrap, .seq-panel.show-bass .pat-chips, .seq-panel.show-bass #clrPatBtn,
+.seq-panel.show-bass #mobGridToggle { display: none !important; }
+.bass-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; direction: ltr; }
+.bass-bar select { background: var(--btn-bg); color: var(--text-1); border: 1px solid var(--btn-border); border-radius: 6px; min-height: 28px; }
+.bass-chips { display: flex; gap: 2px; }
+.bass-chips .pat-chip { min-width: 24px; min-height: 28px; border-radius: 6px; cursor: pointer; background: var(--btn-bg); color: var(--text-1); border: 1px solid var(--btn-border); }
+.bass-chips .pat-chip.active { background: #22D3EE; color: #04121a; font-weight: 800; }
+.bass-chips .queued { outline: 2px dashed #FFB020; }
+.bass-knobs { display: flex; justify-content: space-around; flex: 0 0 auto; direction: ltr; }
+.bass-grid { flex: 1 1 auto; min-height: 160px; overflow: auto; direction: ltr; }
+.bass-knobs .knob-ctrl { width: 46px; height: 46px; }
+.bass-knobs .knob-well { width: 34px; height: 34px; }
+.bass-knobs .knob-cap  { width: 28px; height: 28px; }
+.bass-row.flag { position: sticky; background: #10151f; }
+.bass-row.flag:nth-last-child(2) { bottom: 18px; }
+.bass-row.flag:last-child { bottom: 0; margin-bottom: 0; }
+.bass-row.flag .bass-cell { height: 16px; }
+.bass-row { display: grid; grid-template-columns: 44px repeat(16, minmax(18px, 1fr)); gap: 2px; margin-bottom: 2px; }
+.bass-lab { font: 11px var(--font-mono); color: var(--text-3); align-self: center; }
+.bass-row.is-root .bass-lab { color: #22D3EE; font-weight: 700; }
+.bass-cell { height: 18px; padding: 0; border-radius: 3px; cursor: pointer; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.03); }
+.bass-cell.beat { background: rgba(255,255,255,0.09); }
+.bass-row.is-root .bass-cell { background: rgba(34,211,238,0.1); }
+.bass-cell.on, .bass-row.is-root .bass-cell.on { background: #22D3EE; }
+.bass-row.flag .bass-cell.on { background: #FFB020; }
+.bass-cell.play { border-color: #fff; }
+.macro-title { text-align: center; font-size: 11px; font-weight: 800; color: var(--text-2); margin: -3px 0 -5px; }
+@media (max-width: 900px) {
+  .bass-row { grid-template-columns: 40px repeat(16, 30px); }
+  .bass-cell { height: 30px; }
+  .bass-row.flag .bass-cell { height: 28px; }
+  .bass-row.flag:nth-last-child(2) { bottom: 30px; }
 }

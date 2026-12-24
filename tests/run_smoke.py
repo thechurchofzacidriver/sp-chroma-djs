@@ -38,8 +38,9 @@ async def run():
 
                 await page.evaluate("""
                     () => {
-                        const slot = S.slots[S.sel];
-                        slot.macros.bright = 0.73;
+                        window.__spSetMacro('bright', 0.73);
+                        S.bass.pat = 2;
+                        S.bass.patterns[2][5] = {d: 4, acc: true, slide: false};
                         saveState();
                     }
                 """)
@@ -47,27 +48,31 @@ async def run():
                 await page.reload(wait_until="networkidle")
 
                 persisted = await page.evaluate("""
-                    () => Math.abs(S.slots[S.sel].macros.bright - 0.73) < 0.001
+                    () => window.__spGetMacro('bright') === 0.73 && S.bass.pat === 2
+                        && S.bass.patterns[2][5].d === 4 && S.bass.patterns[2][5].acc
                 """)
                 if not persisted:
-                    failures.append(f"{viewport}: saved mac value did not survive reload")
+                    failures.append(f"{viewport}: macro or bass did not survive reload")
 
                 await page.add_script_tag(path=str(ROOT / "tests" / "smoke.js"))
                 result = await page.evaluate("() => window.runSpChromaSmoke()")
                 print(f"{viewport['width']}x{viewport['height']}: {len(result)} checks passed")
-                # A state saved with the old `mac` field must keep its values.
+                # A save from before the bass engine must load and keep the default bass.
                 await page.evaluate("""
                     () => {
                         const padParams = S.slots.map(() => ({}));
-                        padParams[0] = {mac: {bright: 0.4, short: 0.3, space: 0.2, gritty: 0.1}};
+                        padParams[0] = {mac: {bright: 0.4}};
                         clearTimeout(saveTimer);
-                        localStorage.setItem(SAVE_KEY, JSON.stringify({padParams}));
+                        localStorage.setItem(SAVE_KEY, JSON.stringify({padParams, bpm: 101}));
                     }
                 """)
                 await page.reload(wait_until="networkidle")
-                migrated = await page.evaluate("() => S.slots[0].macros")
-                if migrated != {"bright": 0.4, "short": 0.3, "space": 0.2, "gritty": 0.1}:
-                    failures.append(f"{viewport}: legacy mac not migrated: {migrated}")
+                old = await page.evaluate("""
+                    () => S.bpm === 101 && S.slots[0].mac === undefined && S.bass.on
+                        && S.bass.patterns.length === 8 && S.bass.patterns[0].some(Boolean)
+                """)
+                if not old:
+                    failures.append(f"{viewport}: old save did not load cleanly")
 
                 lanes = await page.evaluate("""
                     () => ['vel', 'prob', 'rat', 'trig'].every(lane => {
@@ -99,6 +104,61 @@ async def run():
                 starts = await page.evaluate("() => { stopSeq(); return window.__starts; }")
                 if errors or not 3 <= starts <= 8:
                     failures.append(f"{viewport}: playback starts={starts} errors={errors[:1]}")
+
+                # Bass editor: a tap writes a note; a pattern change while playing waits for the bar.
+                await page.evaluate("() => localStorage.clear()")
+                await page.reload(wait_until="networkidle")
+                await page.click("#onboardCloseBtn")
+                if viewport["width"] <= 900:
+                    await page.click('#mobNav [data-mob="build"]')
+                await page.click('.bass-views button:nth-child(2)')
+                await page.click('.bass-chips button:nth-child(2)')
+                await page.click('.bass-cell[data-step="0"][data-degree="0"]')
+                note = await page.evaluate("() => S.bass.pat === 1 && S.bass.patterns[1][0].d === 0")
+                await page.evaluate("() => startSeq()")
+                await page.click('.bass-chips button:nth-child(1)')
+                queued = await page.evaluate("() => S.bass.pat === 1 && S.bassNext === 0")
+                await page.wait_for_timeout(2600)
+                switched = await page.evaluate("() => S.bass.pat === 0 && S.bassNext === null")
+                await page.evaluate("() => stopSeq()")
+                await page.wait_for_timeout(300)
+                silent = await page.evaluate("() => Math.abs(S.bassVoice.amp.gain.value) < 0.001")
+                if not (note and queued and switched and silent) or errors:
+                    failures.append(f"{viewport}: bass ui note={note} queued={queued} switched={switched} silent={silent} {errors[:1]}")
+
+                # WAV render: bass alone is audible, and every global knob changes the whole mix.
+                audio = await page.evaluate("""
+                    async () => {
+                        const render = async () => {
+                            const b = await window.renderCurrentLoopOffline({bars: 1});
+                            return b.rendered.getChannelData(0).slice();
+                        };
+                        const rms = d => Math.sqrt(d.reduce((a, v) => a + v * v, 0) / d.length);
+                        const diff = (a, b) => rms(a.map((v, i) => v - b[i])) / rms(a);
+                        S.patterns[S.pat].steps.forEach(row => row.fill(false));
+                        S.bass.on = false;
+                        const empty = rms(await render());
+                        S.bass.on = true;
+                        const bass = rms(await render());
+                        [0, 4, 8, 12].forEach(i => S.patterns[S.pat].steps[0][i] = true);
+                        [4, 12].forEach(i => S.patterns[S.pat].steps[1][i] = true);
+                        [0, 2, 4, 6, 8, 10, 12, 14].forEach(i => S.patterns[S.pat].steps[3][i] = true);
+                        const dry = await render();
+                        const out = {empty, bass, dry: rms(dry)};
+                        for (const k of ['bright', 'short', 'space', 'gritty']) {
+                            S.params.mx = {[k]: 1};
+                            const wet = await render();
+                            out[k] = diff(dry, wet);
+                            out[k + 'Rms'] = rms(wet);
+                        }
+                        S.params.mx = {};
+                        return out;
+                    }
+                """)
+                print(" ", {k: round(v, 3) for k, v in audio.items()})
+                if not (audio["empty"] < 0.001 < audio["bass"]) or min(audio[k] for k in ("bright", "short", "space", "gritty")) < 0.25:
+                    failures.append(f"{viewport}: offline audio {audio}")
+                await page.screenshot(path=f"/home/claude/t/bass-{viewport['width']}.png")
                 await context.close()
 
             await browser.close()

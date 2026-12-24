@@ -364,8 +364,8 @@
       <div class="xy-axis-row">
         <span>محور Y</span>
         <div id="xyAxisToggle" class="xy-axis-toggle" role="group" aria-label="حالت محور Y">
-          <button type="button" data-xy-axis="space" aria-pressed="true" title="کنترل ریورب و دیلی">فضا</button>
-          <button type="button" data-xy-axis="drive" aria-pressed="false" title="کنترل درایو اصلی">درایو</button>
+          <button type="button" data-xy-axis="space" aria-pressed="false" title="کنترل ریورب و دیلی">فضا</button>
+          <button type="button" data-xy-axis="drive" aria-pressed="true" title="کنترل درایو اصلی">درایو</button>
         </div>
       </div>
       <div id="xyPad" class="xy-pad" title="صفحه لمسی XY برای کنترل همزمان فیلتر و ریورب">
@@ -376,7 +376,8 @@
         <span id="xyRead" class="xy-read">CUT · SPACE</span>
       </div>
 
-      <div id="macroKnobsRack" class="macro-knobs-rack" aria-label="ماکروهای صدای پد انتخاب‌شده"></div>
+      <div class="macro-title">کل صدا</div>
+      <div id="macroKnobsRack" class="macro-knobs-rack" aria-label="ماکروهای کل صدا"></div>
 
       <div class="fx-footer">
         <span id="v2LimBadge" class="lim-badge">● LIM -1.0 dBFS</span>
@@ -555,7 +556,10 @@
 
 <script src="audio-engine.js"></script>
 <script src="smart-dice.js"></script>
+<script src="fx-stage.js"></script>
+<script src="bass-engine.js"></script>
 <script src="app.js"></script>
 <script src="knobs-ui.js"></script>
+<script src="bass-ui.js"></script>
 </body>
 </html>

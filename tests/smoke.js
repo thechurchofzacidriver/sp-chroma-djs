@@ -7,7 +7,6 @@
       checks.push({name, passed: !!condition, details});
     };
     const state = eval('S');
-    const effectiveSound = eval('padSoundWithMacros');
     const selected = state.sel;
     const previousTab = document.querySelector('.led-tab[aria-selected="true"]').dataset.sub;
     const previousView = document.body.dataset.mobview;
@@ -16,8 +15,7 @@
     const previousParams = {...state.params};
     const previousAxis = document.querySelector('#xyAxisToggle [aria-pressed="true"]').dataset.xyAxis;
     const previousSave = localStorage.getItem('sp_chroma_djs_hybrid_v1');
-    const previousSlot = {...state.slots[selected], macros: {...state.slots[selected].macros}};
-    const soundKeys = ['cutoff','envD','envS','envR','reverbSend','delaySend','drive','bitcrush'];
+    const previousSlot = {...state.slots[selected]};
 
     try {
       if (innerWidth <= 900) {
@@ -67,14 +65,10 @@
       eval('ensureSlotDefaults')(legacyGrain);
       assert('legacy fractional grain size migrates from seconds to milliseconds',
         legacyGrain.grainSize === 80 && legacyGrain.grainDensity === 0.28);
-      const legacyMacro = {mac:{bright:0.73,short:0.25,space:0.5,gritty:0.1}};
-      eval('ensureSlotDefaults')(legacyMacro);
-      assert('legacy mac state migrates to PR macros',
-        legacyMacro.mac === undefined &&
-        legacyMacro.macros.bright === 0.73 &&
-        legacyMacro.macros.short === 0.25 &&
-        legacyMacro.macros.space === 0.5 &&
-        legacyMacro.macros.gritty === 0.1);
+      const oldPad = {mac:{bright:0.73}, macros:{short:0.5}};
+      eval('ensureSlotDefaults')(oldPad);
+      assert('old per-pad macro data is dropped',
+        oldPad.mac === undefined && oldPad.macros === undefined);
 
       document.querySelector('#xyAxisToggle [data-xy-axis="drive"]').click();
       window.__spSetXYPosition(0.5, 0.5);
@@ -94,32 +88,24 @@
         window.__spGetMasterDrive() === driveBeforeSpace &&
         document.querySelector('#xyRead').textContent.endsWith('SPACE 80%'));
 
-      const slot = state.slots[selected];
-      Object.assign(slot, {cutoff:4000,envD:0.5,envS:0.8,envR:0.6,reverbSend:0.1,delaySend:0.1,drive:0.2,bitcrush:0.1});
-      const base = Object.fromEntries(soundKeys.map(key => [key, slot[key]]));
-      const macros = [
-        ['bright', 'macroBright', ['cutoff']],
-        ['short', 'macroShort', ['envD','envS','envR']],
-        ['space', 'macroSpace', ['reverbSend','delaySend']],
-        ['gritty', 'macroGritty', ['drive','bitcrush']]
-      ];
-      for (const [kind, controlId, changedKeys] of macros) {
-        window.__spSetPadMacro(kind, 0.5);
-        const halfway = effectiveSound(slot);
-        window.__spSetPadMacro(kind, 1);
-        const full = effectiveSound(slot);
-        window.__spSetPadMacro(kind, 0.5);
-        const repeated = effectiveSound(slot);
-        const stable = soundKeys.every(key => halfway[key] === repeated[key]);
-        const changesSound = changedKeys.some(key => full[key] !== base[key]);
-        window.__spSetPadMacro(kind, 0);
-        const restored = effectiveSound(slot);
-        const exactBase = soundKeys.every(key => restored[key] === base[key]);
+            // Headroom, so every parameter can move in both directions.
+      Object.assign(state.params, {cutoff:4000, reverb:0.3, delayMix:0.2, delayFb:0.3, mx:{}});
+      const test = Object.assign({}, state.params);
+      const neutral = SP_FX.effective(test);
+      for (const [kind, controlId, changed] of [
+        ['bright', 'macroBright', ['cutoff']], ['short', 'macroShort', ['reverb','delayMix']],
+        ['space', 'macroSpace', ['reverb','delayMix','delayFb']], ['gritty', 'macroGritty', []]]) {
+        window.__spSetMacro(kind, 1);
+        const fx = SP_FX.effective(state.params);
         window.dispatchEvent(new Event('sp-chroma-sync'));
-        const control = document.getElementById(controlId);
-        assert(`${kind} macro is continuous and non-accumulating`, stable && changesSound);
-        assert(`${kind} macro at zero is exactly the base sound`,
-          exactBase && control.getAttribute('aria-valuenow') === '0');
+        await wait(50);
+        const shown = document.getElementById(controlId).getAttribute('aria-valuenow');
+        window.__spSetMacro(kind, 0);
+        const back = SP_FX.effective(state.params);
+        assert(`${kind} global macro changes the master and returns to neutral`,
+          changed.every(key => fx[key] !== neutral[key]) && Number(shown) > 0 &&
+          changed.every(key => back[key] === neutral[key]) &&
+          state.params.cutoff === test.cutoff && state.params.reverb === test.reverb);
       }
 
       if (innerWidth <= 900) {

@@ -72,6 +72,7 @@ function makePat(){
 
 const S = {
   on:false, ctx:null, node:null, fx:'worklet', padBus:null, djGain:null, master:null, analyser:null,
+  bass:SP_BASS.defaults(), bassNext:null,
   playing:false, rec:false, hold:false, song:false, muteMode:false, padMode:'play',
   bpm:118, swing:0.22, pat:0, sel:0, lane:'trig', curGenre:'burial',
   params:{volume:0,cutoff:14000,resonance:0.2,drive:0.15,delayMix:0.22,delayFb:0.42,reverb:0.28,reverbSize:0.65,lofi:0,bpm:118},
@@ -130,7 +131,6 @@ function renderCustomQueue(){
 /* ====== BESPOKE SYNTH KIT (Includes 808 Sub, Burial Vox, Nils Felt Piano, Ólafur Strings!) ====== */
 function ensureSlotDefaults(slot){
   if (!slot) return slot;
-  const legacyMac = slot.mac && typeof slot.mac === 'object' ? slot.mac : null;
   const defs = {
     mode:'oneshot', startNorm:0, endNorm:1, pitchSt:0, fineCt:0, pan:0,
     oscWave:'off', oscPitch:0, oscMix:0, fmIdx:0, fmRatio:2.0,
@@ -139,59 +139,24 @@ function ensureSlotDefaults(slot){
     envA:0.005, envD:0.22, envS:0.85, envR:0.45,
     modA:0.005, modD:0.24, modAmt:0, modTarget:'cutoff',
     lfoWave:'sine', lfoRate:'1/4', lfoAmt:0, lfoTarget:'cutoff',
-    bitcrush:0, delaySend:0, reverbSend:0, macros:{bright:0,short:0,space:0,gritty:0},
+    bitcrush:0, delaySend:0, reverbSend:0,
     bufRev:null
   };
-  for (const k in defs) if (slot[k] === undefined) slot[k] = k === 'macros' ? {...defs.macros} : defs[k];
-  // Saved values are assigned onto kit slots that already carry zeroed macros, so `mac` wins.
-  if (legacyMac) {
-    slot.macros = Object.assign({}, slot.macros || {}, {
-      bright: legacyMac.bright,
-      short: legacyMac.short,
-      space: legacyMac.space,
-      gritty: legacyMac.gritty
-    });
-  }
-  delete slot.mac;
-  slot.macros = Object.assign({bright:0,short:0,space:0,gritty:0}, slot.macros || {});
+  for (const k in defs) if (slot[k] === undefined) slot[k] = defs[k];
+  delete slot.mac; delete slot.macros; // older per-pad macro amounts
   if (slot.grainSize > 0 && slot.grainSize < 1) slot.grainSize = Math.round(slot.grainSize * 1000);
   slot.grainSize = clamp(+slot.grainSize || 80, 20, 300);
   slot.grainDensity = clamp(+slot.grainDensity || 0, 0, 1);
-  for (const k of ['bright','short','space','gritty']) {
-    slot.macros[k] = clamp(Number.isFinite(+slot.macros[k]) ? +slot.macros[k] : 0, 0, 1);
-  }
   return slot;
 }
-function padSoundWithMacros(slot){
+function padSoundForPlay(slot){
+  const short = SP_FX.macros(S.params).short;
+  if (!short) return slot;
   const sound = Object.assign({}, slot);
-  const macros = slot.macros || {};
-  const bright = clamp(macros.bright || 0, 0, 1);
-  const short = clamp(macros.short || 0, 0, 1);
-  const space = clamp(macros.space || 0, 0, 1);
-  const gritty = clamp(macros.gritty || 0, 0, 1);
-  const toward = (base, target, amount) => base + Math.max(0, target - base) * amount;
-  if (bright) {
-    // Open the filter, add harmonics (dark sounds have no highs to boost) and a high shelf.
-    sound.cutoff = slot.cutoff * Math.pow(Math.max(1, 18500 / slot.cutoff), bright);
-    sound.shelfDb = 8 * bright;
-    sound.drive = toward(slot.drive, 0.3, bright);
-    sound.vol = slot.vol * (1 - 0.25 * bright);
-  }
-  if (short) {
-    // Keep some body: slow-swelling samples would otherwise fall silent.
-    const seconds = slot.data ? slot.data.length / slot.rate * (slot.endNorm - slot.startNorm) : 1;
-    sound.envD = Math.max(slot.envD * (1 - 0.7 * short), Math.min(slot.envD, 0.15, seconds * 0.3));
-    sound.envS = slot.envS * (1 - 0.6 * short);
-    sound.envR = slot.envR * (1 - 0.85 * short);
-  }
-  if (space) {
-    sound.reverbSend = toward(slot.reverbSend, 0.75, space);
-    sound.delaySend = toward(slot.delaySend, 0.6, space);
-  }
-  if (gritty) {
-    sound.drive = toward(sound.drive, 0.35, gritty);
-    sound.bitcrush = toward(slot.bitcrush, 0.85, gritty);
-  }
+  const seconds = slot.data ? slot.data.length / slot.rate * (slot.endNorm - slot.startNorm) : 1;
+  sound.envD = Math.max(slot.envD * (1 - 0.75 * short), Math.min(slot.envD, 0.15, seconds * 0.3));
+  sound.envS = slot.envS * (1 - 0.75 * short);
+  sound.envR = slot.envR * (1 - 0.85 * short);
   return sound;
 }
 function getPingPongBuf(slot){
@@ -345,7 +310,11 @@ async function buildEngine(){
   S.analyser = S.ctx.createAnalyser(); S.analyser.fftSize = 256;
 
   // Routing: padBus + djGain -> drive -> filter -> (dry + delay + shared reverb) -> spkHpf -> limiter -> master -> analyser -> dest
-  S.padBus.connect(S.drv); S.djGain.connect(S.drv);
+  S.mxStage = SP_FX.createStage(S.ctx);
+  S.padBus.connect(S.mxStage.input); S.djGain.connect(S.mxStage.input);
+  S.mxStage.output.connect(S.drv);
+  S.bassVoice = SP_BASS.createVoice(S.ctx, S.mxStage.input);
+  S.bassVoice.update(S.bass, true);
   S.drv.connect(S.flt);
   S.flt.connect(S.spkHpf);
   S.flt.connect(S.dly); S.dly.connect(S.dlyFb); S.dlyFb.connect(S.dly); S.dly.connect(S.dlyMix); S.dlyMix.connect(S.spkHpf);
@@ -364,16 +333,18 @@ function applyParams(){
   S.params.bpm = S.bpm;
   if (!S.ctx || !S.flt) return;
   const now = S.ctx.currentTime;
-  const safeRes = clamp(S.params.resonance || 0, 0, 0.45);
-  const safeDrv = clamp(S.params.drive || 0, 0, 0.65);
-  S.flt.frequency.setTargetAtTime(clamp(S.params.cutoff, 140, 18500), now, 0.025);
+  const fx = SP_FX.effective(S.params);
+  if (S.mxStage) S.mxStage.set(S.params, true);
+  const safeRes = clamp(fx.resonance || 0, 0, 0.45);
+  const safeDrv = clamp(fx.drive || 0, 0, 1);
+  S.flt.frequency.setTargetAtTime(clamp(fx.cutoff, 140, 18500), now, 0.025);
   S.flt.Q.setTargetAtTime(0.707 + safeRes * 3.8, now, 0.025);
   S.drv.curve = makeDriveCurve(safeDrv);
   S.drv.oversample = S.ecoMode ? 'none' : '2x';
   S.dly.delayTime.setTargetAtTime(clamp(60/clamp(S.bpm,40,200)*0.75, 0.08, 1.8), now, 0.05);
-  S.dlyFb.gain.setTargetAtTime(clamp(S.params.delayFb, 0, 0.78), now, 0.04);
-  S.dlyMix.gain.setTargetAtTime(clamp(S.params.delayMix, 0, 0.65), now, 0.04);
-  S.revMix.gain.setTargetAtTime(clamp(S.params.reverb, 0, 1) * 0.52, now, 0.04);
+  S.dlyFb.gain.setTargetAtTime(clamp(fx.delayFb, 0, 0.78), now, 0.04);
+  S.dlyMix.gain.setTargetAtTime(clamp(fx.delayMix, 0, 0.75), now, 0.04);
+  S.revMix.gain.setTargetAtTime(clamp(fx.reverb, 0, 1) * 0.52, now, 0.04);
   if (S.spkHpf) S.spkHpf.frequency.setTargetAtTime(S.phoneSpeaker ? 88 : 10, now, 0.03);
   const resComp = 1 / (1 + safeRes * 0.35);
   const volLin = (S.params.lofi > 0.5 ? 0.84 : 0.94) * resComp;
@@ -410,7 +381,7 @@ class PadVoiceChain {
     updatePitchFromStFine(this.slot);
     updateStartEndFromNorm(this.slot);
     getBuf(this.slot);
-    const s = padSoundWithMacros(this.slot);
+    const s = padSoundForPlay(this.slot);
     const rate = clamp(s.pitch * Math.pow(2, this.semiOff / 12), 0.25, 4);
     let sNorm = s.startNorm, eNorm = s.endNorm;
     if (this.sliceIdx !== null) {
@@ -463,13 +434,6 @@ class PadVoiceChain {
       f2node.frequency.setValueAtTime(baseCut, t);
       f2node.Q.setValueAtTime(fltQ * 0.65, t);
       lastNode.connect(f2node); lastNode = f2node;
-    }
-
-    let shelf = null;
-    if (s.shelfDb) {
-      shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf';
-      shelf.frequency.value = 2200; shelf.gain.value = s.shelfDb;
-      lastNode.connect(shelf); lastNode = shelf;
     }
 
     const amp = ctx.createGain();
@@ -610,7 +574,7 @@ class PadVoiceChain {
       lfo.start(t); lfo.stop(t + totalDur + 0.05);
     }
 
-    return {src, g:amp, smpGain, cr, dr, f1, f2node, pan:outNode.pan?outNode:null, ds, rs, osc, shelf, semiOff:this.semiOff, endTime:t+totalDur+0.08};
+    return {src, g:amp, smpGain, cr, dr, f1, f2node, pan:outNode.pan?outNode:null, ds, rs, osc, semiOff:this.semiOff, endTime:t+totalDur+0.08};
   }
 }
 
@@ -658,7 +622,7 @@ function trigger(pad, vel=1, when=null, opts=null){
 function syncActiveVoices(pad){
   if (!S.ctx || !S.on) return;
   const baseSlot = ensureSlotDefaults(S.slots[pad]); if (!baseSlot) return;
-  const s = padSoundWithMacros(baseSlot);
+  const s = padSoundForPlay(baseSlot);
   const now = S.ctx.currentTime;
   const list = (S.activeVoices[pad] = (S.activeVoices[pad] || []).filter(v => v.endTime > now));
   const cut = clamp(s.cutoff, 80, 18500);
@@ -667,7 +631,6 @@ function syncActiveVoices(pad){
   const drvCurve = s.drive > 0.02 ? makeDriveCurve(Math.min(0.35, s.drive)) : null;
   list.forEach(v => {
     try {
-      if (v.shelf) v.shelf.gain.setTargetAtTime(s.shelfDb || 0, now, 0.02);
       if (v.f1) { v.f1.frequency.setTargetAtTime(cut, now, 0.02); v.f1.Q.setTargetAtTime(q, now, 0.02); }
       if (v.f2node) { v.f2node.frequency.setTargetAtTime(cut, now, 0.02); v.f2node.Q.setTargetAtTime(q * 0.65, now, 0.02); }
       if (v.cr) v.cr.curve = crushCurve;
@@ -740,6 +703,9 @@ function stopSeq(){
   S.playing=false;
   if (schedWorker) schedWorker.postMessage({cmd:'stop'});
   clearInterval(schedTimer);
+  bassStop();
+  if (S.bassNext != null) { S.bass.pat = S.bassNext; S.bassNext = null; SP_BASS_UI.render(); }
+  SP_BASS_UI.step(-1);
   drawQ.length=0; stepEls.forEach(e=>e.classList.remove('play')); uiTransport();
 }
 function schedTick(){
@@ -763,10 +729,19 @@ function schedTick(){
         for (let r=0; r<rat; r++) trigger(pad, vel * (r===0?1:0.78), t + r*(sd/rat));
       }
     }
+    if (curStep === 0 && S.bassNext != null) { S.bass.pat = S.bassNext; S.bassNext = null; saveState(); setTimeout(SP_BASS_UI.render, Math.max(0, (t - S.ctx.currentTime) * 1000)); }
+    if (S.bassVoice) SP_BASS.playStep(S.bassVoice, S.bass, curStep, t, sd, SP_FX.macros(S.params).short);
     drawQ.push({s:curStep, t});
     nextTime += sd; curStep = (curStep + 1) % 16;
     if (curStep === 0 && S.song) { S.pat = (S.pat + 1) % 4; setTimeout(refreshAll, 20); }
   }
+}
+function bassStop(){ if (S.bassVoice) S.bassVoice.stop(); }
+function bassUpdate(){ if (S.bassVoice) S.bassVoice.update(S.bass, true); }
+async function bassPreview(i){
+  if (!S.on) await powerOn();
+  const step = S.bass.patterns[S.bass.pat][i];
+  if (step) { S.bassVoice.update(S.bass, false); S.bassVoice.note(S.bass, {d:step.d, acc:step.acc, slide:false}, S.ctx.currentTime + 0.01, 0.3, false); }
 }
 function uiTransport(){
   $('#playBtn').classList.toggle('lit', S.playing);
@@ -1314,7 +1289,7 @@ function drawWave(){
 let lastDrawMs = 0;
 function frame(ts){
   requestAnimationFrame(frame);
-  if(S.ctx){while(drawQ.length&&drawQ[0].t<=S.ctx.currentTime){const s=drawQ.shift().s;stepEls.forEach((e,i)=>e.classList.toggle('play',i===s)); matrixCells.forEach(rc=>rc.forEach((c,i)=>c.classList.toggle('play',i===s)));}}
+  if(S.ctx){while(drawQ.length&&drawQ[0].t<=S.ctx.currentTime){const s=drawQ.shift().s; SP_BASS_UI.step(s);stepEls.forEach((e,i)=>e.classList.toggle('play',i===s)); matrixCells.forEach(rc=>rc.forEach((c,i)=>c.classList.toggle('play',i===s)));}}
   const minGap = S.ecoMode ? 33 : 16; // 30 fps in ECO mode
   if (ts - lastDrawMs >= minGap) {
     lastDrawMs = ts;
@@ -1570,7 +1545,7 @@ function wire(){
     const sd = stepDurOf(S.bpm);
     const dur = sd * 16 * bars + 1.0;
     const offCtx = new OfflineAudioContext(2, Math.ceil(dur * sr), sr);
-    const chain = window.SP_AUDIO.createMasterChain(offCtx, params, S.bpm, {
+    const chain = window.SP_AUDIO.createMasterChain(offCtx, SP_FX.effective(params), S.bpm, {
       ecoMode: !!opts.ecoMode,
       phoneSpeaker: !!S.phoneSpeaker,
       fltType: (S.flt && S.flt.type) || 'lowpass',
@@ -1578,17 +1553,23 @@ function wire(){
     });
     chain.spkHpf.connect(chain.master);
     chain.master.connect(offCtx.destination);
+    const bus = offCtx.createGain(); bus.gain.value = 0.62;
+    const stage = SP_FX.createStage(offCtx); stage.set(params, false);
+    bus.connect(stage.input); stage.output.connect(chain.drv);
+    const bassVoice = SP_BASS.createVoice(offCtx, stage.input);
+    bassVoice.update(S.bass, true);
     const p = S.patterns[S.pat];
     for (let b = 0; b < bars; b++) {
       for (let st = 0; st < 16; st++) {
         const t0 = (b * 16 + st) * sd + swingOff(st, S.swing, S.bpm);
+        SP_BASS.playStep(bassVoice, S.bass, st, t0, sd, SP_FX.macros(params).short);
         for (let pad = 0; pad < 16; pad++) {
           if (p.steps[pad][st] && S.slots[pad] && !S.slots[pad].mute) {
             const sl = ensureSlotDefaults(S.slots[pad]);
             const rat = p.rat[pad][st] || 1, vel = p.vel[pad][st];
             for (let r = 0; r < rat; r++) {
               const v = new PadVoiceChain(offCtx, sl, t0 + r * (sd / rat), vel * (r===0?1:0.78), null);
-              v.play(chain.padBus, chain.sendDly, chain.sendRev, S.bpm);
+              v.play(bus, chain.sendDly, chain.sendRev, S.bpm);
             }
           }
         }
@@ -1636,7 +1617,7 @@ function wire(){
 
   const xy=$('#xyPad'), dot=$('#xyDot'), xl=$('#xyXLine'), yl=$('#xyYLine'), xr=$('#xyRead');
   const xyAxisToggle = $('#xyAxisToggle');
-  let xyDrag=false, xyAxis='space';
+  let xyDrag=false, xyAxis='drive';
   const syncXYPosition = () => {
     const x = clamp(Math.log(Math.max(220, S.params.cutoff) / 220) / Math.log(18000 / 220), 0, 1);
     const y = xyAxis === 'drive'
@@ -1695,7 +1676,7 @@ function wire(){
   $('#openMixInline').addEventListener('click', ()=>{document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.id==='pane-mix'));renderMixer();});
 
   const dl=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},600);};
-  $('#expJsonBtn').addEventListener('click', ()=>{const padParams=S.slots.map(s=>{if(!s)return null;const{data,buf,bufPP,bufRev,...rest}=s;return rest;});dl(new Blob([JSON.stringify({bpm:S.bpm,swing:S.swing,params:S.params,patterns:S.patterns,padParams},null,1)],{type:'application/json'}),'sp-chroma-djs-hybrid-patch.json');toast('Exported hybrid patch JSON');});
+  $('#expJsonBtn').addEventListener('click', ()=>{const padParams=S.slots.map(s=>{if(!s)return null;const{data,buf,bufPP,bufRev,...rest}=s;return rest;});dl(new Blob([JSON.stringify({bpm:S.bpm,swing:S.swing,params:S.params,patterns:S.patterns,padParams,bass:S.bass},null,1)],{type:'application/json'}),'sp-chroma-djs-hybrid-patch.json');toast('Exported hybrid patch JSON');});
   $('#expAtomBtn').addEventListener('click', ()=>{dl(new Blob(['export const spSampler='+spSampler.toString()+';'],{type:'text/javascript'}),'audio.js');toast('Exported audio.js atom');});
   $('#midiBtn').addEventListener('click', async ()=>{
     if(!navigator.requestMIDIAccess){toast('Web MIDI unavailable');return;}
@@ -1769,7 +1750,7 @@ function saveState(){
         const {data, buf, bufPP, bufRev, ...rest} = s;
         return rest;
       });
-      localStorage.setItem(SAVE_KEY, JSON.stringify({bpm:S.bpm, swing:S.swing, params:S.params, patterns:S.patterns, padParams}));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({bpm:S.bpm, swing:S.swing, params:S.params, patterns:S.patterns, padParams, bass:S.bass}));
     } catch(e){}
   }, 350);
 }
@@ -1780,6 +1761,7 @@ function loadState(){
     if (st.bpm) S.bpm = clamp(+st.bpm, 40, 200);
     if (typeof st.swing === 'number') S.swing = clamp(st.swing, 0, 0.55);
     if (st.params) Object.assign(S.params, st.params);
+    if (st.bass) S.bass = SP_BASS.normalize(st.bass);
     if (Array.isArray(st.patterns) && st.patterns.length === 4) S.patterns = st.patterns;
     if (Array.isArray(st.padParams)) {
       st.padParams.forEach((pp, i) => {
@@ -1801,7 +1783,7 @@ function pushUndo(){
       const {data, buf, bufPP, bufRev, ...rest} = s;
       return rest;
     });
-    S.undoStack.push(JSON.stringify({patterns:S.patterns, padParams}));
+    S.undoStack.push(JSON.stringify({patterns:S.patterns, padParams, bass:S.bass}));
     if (S.undoStack.length > 20) S.undoStack.shift();
   } catch(e){}
 }
@@ -1811,6 +1793,7 @@ function popUndo(){
   try {
     const snap = JSON.parse(raw);
     if (snap.patterns) S.patterns = snap.patterns;
+    if (snap.bass) { S.bass = SP_BASS.normalize(snap.bass); SP_BASS_UI.render(); bassUpdate(); }
     if (snap.padParams) snap.padParams.forEach((pp,i)=>{ if(pp&&S.slots[i]){ Object.assign(S.slots[i], pp); S.slots[i].bufPP=null; } });
     refreshAll(); syncActiveVoices(S.sel); toast('Undid last change');
   } catch(e){}
@@ -1945,7 +1928,7 @@ function clonePadSnap(s) {
 function snapshotFullState() {
   return JSON.stringify({
     bpm: S.bpm, swing: S.swing, params: S.params,
-    patterns: S.patterns, padParams: S.slots.map(clonePadSnap)
+    patterns: S.patterns, padParams: S.slots.map(clonePadSnap), bass: S.bass
   });
 }
 function restoreFullState(raw) {
@@ -1953,6 +1936,7 @@ function restoreFullState(raw) {
   if (snap.bpm) S.bpm = clamp(+snap.bpm, 40, 200);
   if (typeof snap.swing === 'number') S.swing = clamp(snap.swing, 0, 0.55);
   if (snap.params) Object.assign(S.params, snap.params);
+  if (snap.bass) { S.bass = SP_BASS.normalize(snap.bass); SP_BASS_UI.render(); bassUpdate(); }
   if (snap.patterns) S.patterns = snap.patterns;
   if (snap.padParams) snap.padParams.forEach((pp, i) => {
     if (pp && S.slots[i]) {
@@ -2235,18 +2219,12 @@ function wireV2Upgrades() {
     });
   });
 
-  window.__spGetPadMacro = kind => {
-    const s = ensureSlotDefaults(S.slots[S.sel]);
-    return s && s.macros[kind] || 0;
+  window.__spGetMacro = kind => SP_FX.macros(S.params)[kind];
+  window.__spSetMacro = (kind, amount) => {
+    S.params.mx = Object.assign(SP_FX.macros(S.params), {[kind]: clamp(amount, 0, 1)});
+    applyParams();
+    if (kind === 'short') Object.keys(S.activeVoices).forEach(pad => syncActiveVoices(+pad));
   };
-  window.__spSetPadMacro = (kind, amount) => {
-    const s = ensureSlotDefaults(S.slots[S.sel]);
-    if (!s || !Object.prototype.hasOwnProperty.call(s.macros, kind)) return;
-    s.macros[kind] = clamp(amount, 0, 1);
-    syncActiveVoices(S.sel);
-    saveState();
-  };
-  window.__spPreviewPadMacro = () => trigger(S.sel, 0.92);
 
   // Main Smart Dice button in Sound Panel
   $('#diceRollAllBtn')?.addEventListener('click', () => runSmartDiceForSection('all'));
