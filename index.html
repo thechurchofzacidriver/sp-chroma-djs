@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0A0D12">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<title>SP-CHROMA DJS · سمپلر و سینث هیبریدی</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-mobview="play">
+<div class="faceplate">
+
+  <!-- ===== 1. TOP BAR ===== -->
+  <header class="top-bar panel" role="banner">
+    <div class="tb-brand" title="SP-CHROMA DJS — برای روشن کردن صدا کلیک کنید">
+      <span class="boot-led" id="bootLed"></span>
+      <span class="brand-name">SP-CHROMA</span>
+      <small class="brand-tag">DJS</small>
+    </div>
+
+    <div class="tb-transport" role="group" aria-label="کنترل‌های پخش">
+      <button id="playBtn" class="hw-btn tb-play" type="button" title="پخش / توقف موقت (Space)">▶ پخش</button>
+      <button id="stopBtn" class="hw-btn" type="button" title="توقف کامل و بازگشت به ابتدا">■ توقف</button>
+      <button id="recBtn" class="hw-btn tb-rec" type="button" title="ضبط زنده ضربه‌ها روی سیکوئنسر">● ضبط</button>
+    </div>
+
+    <div class="tb-bpm" role="group" aria-label="سرعت BPM">
+      <button id="nudgeM" class="bpm-mini" type="button" title="کاهش سرعت">−</button>
+      <input id="tempoFader" type="range" min="60" max="170" value="120" title="تنظیم سرعت (BPM)" aria-label="سرعت BPM">
+      <span class="tb-bpm-val"><b id="dspBpm">120</b> <small>BPM</small></span>
+      <button id="nudgeP" class="bpm-mini" type="button" title="افزایش سرعت">+</button>
+    </div>
+
+    <div class="tb-genre" title="انتخاب سبک و پریست آماده">
+      <select id="genreSelect" class="hw-select" aria-label="انتخاب سبک">
+        <option value="burial">Burial · دارک گراژ</option>
+        <option value="nils">Nils · فلت پیانو</option>
+        <option value="olafur">Olafur · نئوکلاسیک</option>
+        <option value="disco">Disco · دیسکو</option>
+        <option value="fgarage">Garage · ۲-استپ</option>
+        <option value="trap">Trap · ۸۰۸ ترپ</option>
+        <option value="deep">Deep · دیپ هاوس</option>
+        <option value="dark">Dark · دارک تکنو</option>
+        <option value="trippy">Trippy · تریپی</option>
+        <option value="space">Space · امبینت</option>
+        <option value="psy">Psy · سای‌گووا</option>
+        <option value="lofi">Lo-Fi · لو-فای</option>
+      </select>
+    </div>
+
+    <div class="tb-actions">
+      <button id="v2UndoBtn" class="hw-btn" type="button" title="برگشت به تغییر قبلی (Ctrl+Z)">↶ برگشت</button>
+      <button id="v2RedoBtn" class="hw-btn" type="button" title="بازآوری تغییر (Ctrl+Y)">↷ بازآوری</button>
+      <div class="tb-meter" title="سطح صدای خروجی با محافظ -1 dBFS">
+        <span id="status" class="tb-status">آماده</span>
+        <div class="peak-track"><div id="peakFill" class="peak-fill"></div></div>
+      </div>
+      <button id="menuBtn" class="hw-btn tb-menu" type="button" aria-haspopup="dialog" aria-controls="appMenu" title="منو: خروجی WAV، ذخیره پروژه، MIDI، حالت سبک، بلندگوی گوشی و راهنما">☰ منو</button>
+    </div>
+
+    <!-- Legacy readouts kept synced for JS compatibility -->
+    <span id="dspPad" class="sr-only">1</span>
+    <span id="dspBank" class="sr-only">A</span>
+    <span id="dspVibe" class="sr-only">BURIAL</span>
+    <nav id="genreRibbon" class="sr-only" aria-hidden="true"></nav>
+  </header>
+
+  <!-- ===== 2. MAIN 3-COLUMN WORKSPACE (DESKTOP ONE-SCREEN, NO SCROLL) ===== -->
+  <main class="workspace">
+
+    <!-- COL 1 (Right in RTL): 16 Pads + Sequencer -->
+    <section class="center-col" aria-label="پدها و سیکوئنسر">
+
+      <!-- Pads Panel (always visible desktop, mobile tab "بزن") -->
+      <div class="pads-panel panel" id="padsPanel">
+        <div class="pads-head">
+          <div class="sec-title"><span class="sec-dot"></span>۱۶ پد اجرایی</div>
+          <div class="pad-modes" role="group" aria-label="حالت پدها">
+            <button id="mTrigger" class="mode-btn on" type="button" title="نواختن عادی ۱۶ پد">نواختن</button>
+            <button id="mChroma" class="mode-btn" type="button" title="نواختن پد انتخاب‌شده با گام‌های موسیقی">ملودی</button>
+            <button id="mSlice" class="mode-btn" type="button" title="تقسیم سمپل به ۱۶ برش">برش</button>
+            <button id="mMute" class="mode-btn" type="button" title="بی‌صدا / باصدا کردن هر پد">بی‌صدا</button>
+            <button id="holdBtn" class="mode-btn" type="button" title="نگه‌داشتن صدای پد (Hold)">نگهدار</button>
+            <button id="euclidBtn" class="mode-btn" type="button" title="تولید الگوی ریتمیک اقلیدسی برای پد">اقلیدسی</button>
+            <button id="songBtn" class="mode-btn" type="button" title="چرخیدن خودکار بین الگوهای A تا D">زنجیره A-D</button>
+          </div>
+        </div>
+        <div class="pads" id="pads" aria-label="۱۶ پد"></div>
+        <!-- Mobile-only 2 macro knobs under 4x4 pads -->
+        <div id="mobMacroKnobs" class="mob-macro-rack mob-only" aria-label="دو ناب سریع موبایل"></div>
+      </div>
+
+      <!-- Sequencer Panel (always visible desktop, mobile tab "بساز") -->
+      <div class="seq-panel panel" id="seqPanel">
+        <div class="seq-header">
+          <div class="seq-grp">
+            <span class="sec-title"><span class="sec-dot"></span>سیکوئنسر</span>
+            <div class="pat-chips" id="patChips" role="group" aria-label="الگوهای A تا D"></div>
+          </div>
+          <div class="seq-grp seq-lanes" role="group" aria-label="لایه ویرایش استپ‌ها">
+            <button class="lane-btn active" data-lane="trig" type="button" title="روشن و خاموش کردن ضربه">TRIG</button>
+            <button class="lane-btn" data-lane="vel" type="button" title="شدت ضربه (Velocity)">VEL</button>
+            <button class="lane-btn" data-lane="prob" type="button" title="احتمال پخش (Probability)">PROB</button>
+            <button class="lane-btn" data-lane="rat" type="button" title="تکرار سریع (Ratchet)">RAT</button>
+          </div>
+          <div class="seq-grp">
+            <label class="swing-lbl" title="تأخیر ضربه‌های زوج برای حس گروو">
+              Swing
+              <input id="swingRange" title="سوئینگ" aria-label="سوئینگ" type="range" min="0" max="55" value="0">
+            </label>
+            <button id="clrPatBtn" class="sm-btn" type="button" title="پاک کردن الگوی فعلی">پاک‌کردن</button>
+            <button id="mobGridToggle" class="sm-btn mob-only" type="button">گرید کامل</button>
+          </div>
+        </div>
+
+        <div class="seq-quick-fx">
+          <button id="randBeatBtn" class="fx-pill" type="button" title="ساخت ریتم تصادفی متناسب با سبک">🎲 بیت</button>
+          <button id="randVibeBtn" class="fx-pill" type="button" title="تغییر حال‌وهوا و افکت‌های کل ترک">🎲 حال‌وهوا</button>
+          <button id="trRiser" class="fx-pill" type="button">RISER</button>
+          <button id="trDrop" class="fx-pill" type="button">DROP</button>
+          <button id="trSweep" class="fx-pill" type="button">SWEEP</button>
+          <span class="seq-tip" id="tipBox">کلیک = افزودن / حذف ضربه</span>
+        </div>
+
+        <!-- Multi-track Drum Grid -->
+        <div class="drum-matrix-wrap" id="pane-grid">
+          <div id="drumMatrix" class="drum-matrix" aria-label="گرید چندلایه درام"></div>
+        </div>
+
+        <!-- Selected Pad 16-Step Lane -->
+        <div class="steps-wrap">
+          <div class="steps-head">
+            <span>۱۶ گام پد: <b id="seqPadName">808 KICK</b></span>
+            <span class="lane-hint" id="laneHint">TRIG: کلیک = روشن/خاموش</span>
+          </div>
+          <div class="steps" id="steps" aria-label="۱۶ گام پد انتخاب‌شده"></div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- COL 2 (Center): Selected Pad OLED + 8 BIG 3D KNOBS + Tools + Open Sub-Tabs -->
+    <aside class="sound-panel panel" id="soundPanel" aria-label="تنظیمات صدای پد انتخاب‌شده">
+      <div class="sp-header">
+        <div class="sp-title-wrap">
+          <span class="sec-dot"></span>
+          <h2 id="padTitle" class="sp-title">808 KICK</h2>
+          <span id="diceRoleBadge" class="role-badge" title="نقش صوتی پد">نقش: کیک و ساب</span>
+        </div>
+        <div class="sp-head-btns">
+          <button id="audPadBtn" class="sm-btn accent" type="button" title="شنیدن صدای پد">🔊 بشنو</button>
+          <button id="copyPadBtn" class="sm-btn" type="button" title="کپی تنظیمات پد">کپی</button>
+          <button id="pastePadBtn" class="sm-btn" type="button" title="چسباندن روی پد">چسباندن</button>
+          <button id="spCloseBtn" class="sm-btn mob-only" type="button" aria-label="بستن">✕</button>
+        </div>
+      </div>
+
+      <!-- Small LED/OLED Screen: Waveform + ADSR Envelope -->
+      <div class="led-screen">
+        <div class="screen-pane wave-box">
+          <div class="screen-cap"><span>WAVEFORM</span><b id="waveRegionRead">0% – 100%</b></div>
+          <canvas id="wave" width="260" height="54"></canvas>
+        </div>
+        <div class="screen-pane env-box">
+          <div class="screen-cap"><span>ADSR ENV</span><b id="pFltBadge">LPF</b></div>
+          <svg id="envSvg" class="viz-svg" viewBox="0 0 140 46" preserveAspectRatio="none">
+            <path id="envFill" fill="rgba(52,226,122,0.18)" d="M0,44 L140,44 Z"/>
+            <path id="envLine" fill="none" stroke="#34E27A" stroke-width="2" d="M0,42 L140,42"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- 8 Signature 3D Titanium Knobs (populated & synced by knobs-ui.js) -->
+      <div id="padKnobsRack" class="knobs-rack-8" aria-label="۸ ناب اصلی پد انتخاب‌شده"></div>
+
+      <!-- Sample Load + Smart Dice + A/B -->
+      <div class="sp-tools-grid">
+        <div class="sp-tool-card">
+          <label class="drop-zone" id="ownSampleDrop" title="یک فایل WAV یا MP3 بکشید یا انتخاب کنید">
+            <span>📁 سمپل خودت (کشیدن / انتخاب)</span>
+            <input type="file" id="v2OwnSample" accept="audio/*" hidden>
+          </label>
+          <div class="sp-btn-row">
+            <label class="sm-btn file-btn" title="بارگذاری فایل روی پد">
+              فایل
+              <input type="file" id="padFileIn" accept="audio/*" hidden>
+            </label>
+            <button id="revBtn" class="sm-btn" type="button" title="پخش برعکس">↺ برعکس</button>
+            <select id="padPresetSel" class="mini-sel" aria-label="پریست آماده پد">
+              <option value="">پریست پد...</option>
+              <option value="punch808">کیک 808 کوبنده</option>
+              <option value="tapeVox">وکال تیپ</option>
+              <option value="fmBell">زنگ FM</option>
+              <option value="grainCloud">ابر گرانولار</option>
+              <option value="acidStab">استب اسید</option>
+            </select>
+          </div>
+        </div>
+        <div class="sp-tool-card">
+          <div class="sp-btn-row">
+            <button id="diceRollAllBtn" class="sm-btn accent" type="button" title="تغییر هوشمند صدا با رعایت نقش پد">🎲 تاس هوشمند</button>
+            <select id="diceIntensity" class="mini-sel" aria-label="شدت تاس">
+              <option value="subtle">ملایم</option>
+              <option value="medium" selected>متوسط</option>
+              <option value="wild">جسورانه</option>
+            </select>
+            <button id="diceLockBtn" class="sm-btn" type="button" title="قفل پیچ/فیلتر">🔓</button>
+          </div>
+          <div class="sp-btn-row">
+            <button id="v2AbBtn" class="sm-btn ab-btn" type="button" title="مقایسه A/B همین پد">[A] / B</button>
+            <button id="v2OrigBtn" class="sm-btn" type="button" title="بازگشت به صدای اصلی">صدای اصلی</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Deeper synth/LFO/mod params in OPEN, clearly labelled tabs (no closed accordion!) -->
+      <div class="sp-tabs-container">
+        <div class="led-tabs" role="tablist">
+          <button class="led-tab on" data-sub="sample" role="tab" type="button">سمپل / Grain</button>
+          <button class="led-tab" data-sub="synth" role="tab" type="button">سینث / FM</button>
+          <button class="led-tab" data-sub="filter" role="tab" type="button">فیلتر / ADSR</button>
+          <button class="led-tab" data-sub="mod" role="tab" type="button">LFO / مدولاسیون</button>
+        </div>
+
+        <div class="sp-tabs-body">
+          <!-- Sub-tab: Sample -->
+          <div class="hyb-sub on" data-sub="sample">
+            <div class="sub-head">
+              <span id="pModeBadge" class="badge">SAMPLE</span>
+              <div class="seg" id="pModeSeg">
+                <button data-v="sample" class="on" type="button">SMPL</button>
+                <button data-v="grain" type="button">GRAIN</button>
+                <button data-v="loop" type="button">LOOP</button>
+                <button data-v="pp" type="button">P-P</button>
+              </div>
+              <button id="rndSampleBtn" class="mini-dice" type="button" title="تاس سمپل">🎲</button>
+            </div>
+            <div class="pitch-chips" id="pitchChips" aria-label="کوک سریع"></div>
+            <div class="ctl-grid">
+              <label>ولوم <b id="pVolV">100%</b><input id="pVol" type="range" min="0" max="1.5" step="0.01" value="1"></label>
+              <label>پن <b id="pPanV">C</b><input id="pPan" type="range" min="-1" max="1" step="0.02" value="0"></label>
+              <label>شروع <b id="pStartV">0%</b><input id="pStart" type="range" min="0" max="0.95" step="0.005" value="0"></label>
+              <label>پایان <b id="pEndV">100%</b><input id="pEnd" type="range" min="0.05" max="1" step="0.005" value="1"></label>
+              <label>پیچ (ST) <b id="pPitchStV">0</b><input id="pPitchSt" type="range" min="-24" max="24" step="1" value="0"></label>
+              <label>ریزکوک <b id="pFineV">0c</b><input id="pFine" type="range" min="-100" max="100" step="1" value="0"></label>
+              <label>اندازه Grain <b id="pGrainSizeV">80ms</b><input id="pGrainSize" type="range" min="0.01" max="0.35" step="0.005" value="0.08"></label>
+              <label>تراکم Grain <b id="pGrainDensV">12</b><input id="pGrainDens" type="range" min="1" max="28" step="1" value="12"></label>
+              <label>پراکندگی <b id="pGrainSprayV">10%</b><input id="pGrainSpray" type="range" min="0" max="1" step="0.01" value="0.1"></label>
+            </div>
+            <span id="pGrainBadge" class="sr-only">GRAIN</span>
+            <button id="holdAudBtn" class="sm-btn full-btn" type="button">نگه‌داشتن تست صدا</button>
+          </div>
+
+          <!-- Sub-tab: Synth -->
+          <div class="hyb-sub" data-sub="synth">
+            <div class="sub-head">
+              <span id="pOscBadge" class="badge">HYBRID OSC</span>
+              <div class="seg" id="pOscWaveSeg">
+                <button data-v="sine" class="on" type="button">SIN</button>
+                <button data-v="triangle" type="button">TRI</button>
+                <button data-v="sawtooth" type="button">SAW</button>
+                <button data-v="square" type="button">SQR</button>
+              </div>
+              <button id="rndSynthBtn" class="mini-dice" type="button" title="تاس سینث">🎲</button>
+            </div>
+            <div class="ctl-grid">
+              <label>میکس سینث <b id="pOscMixV">0%</b><input id="pOscMix" type="range" min="0" max="1" step="0.01" value="0"></label>
+              <label>پیچ سینث <b id="pOscPitchV">0</b><input id="pOscPitch" type="range" min="-24" max="24" step="1" value="0"></label>
+              <label>نسبت FM <b id="pFmRatioV">2.0</b><input id="pFmRatio" type="range" min="0.5" max="8" step="0.1" value="2"></label>
+              <label>عمق FM <b id="pFmIdxV">0%</b><input id="pFmIdx" type="range" min="0" max="1" step="0.01" value="0"></label>
+            </div>
+          </div>
+
+          <!-- Sub-tab: Filter & Env -->
+          <div class="hyb-sub" data-sub="filter">
+            <div class="sub-head">
+              <div class="seg" id="pFltTypeSeg">
+                <button data-v="lowpass" class="on" type="button">LPF</button>
+                <button data-v="highpass" type="button">HPF</button>
+                <button data-v="bandpass" type="button">BPF</button>
+                <button data-v="notch" type="button">NOT</button>
+              </div>
+              <button id="rndFltBtn" class="mini-dice" type="button" title="تاس فیلتر">🎲</button>
+            </div>
+            <svg id="fltSvg" class="viz-svg-sm" viewBox="0 0 200 30" preserveAspectRatio="none">
+              <path id="fltFill" fill="rgba(34,211,238,.18)" d="M0,30 L200,30 Z"/>
+              <path id="fltLine" fill="none" stroke="#22D3EE" stroke-width="2" d="M0,15 L200,15"/>
+            </svg>
+            <div class="ctl-grid">
+              <label>Cutoff <b id="pCutV">18k</b><input id="pCut" type="range" min="120" max="18000" step="10" value="18000"></label>
+              <label>Reso <b id="pResoV">0%</b><input id="pReso" type="range" min="0" max="0.9" step="0.01" value="0"></label>
+              <label>Attack <b id="pEnvAV">1ms</b><input id="pEnvA" type="range" min="0.001" max="1.2" step="0.002" value="0.001"></label>
+              <label>Decay <b id="pEnvDV">1.2s</b><input id="pEnvD" type="range" min="0.02" max="4" step="0.02" value="1.2"></label>
+              <label>Sustain <b id="pEnvSV">70%</b><input id="pEnvS" type="range" min="0" max="1" step="0.01" value="0.7"></label>
+              <label>Release <b id="pEnvRV">0.2s</b><input id="pEnvR" type="range" min="0.02" max="3" step="0.02" value="0.2"></label>
+            </div>
+          </div>
+
+          <!-- Sub-tab: Mod & FX -->
+          <div class="hyb-sub" data-sub="mod">
+            <div class="sub-head">
+              <span id="pLfoBadge" class="badge">MOD &amp; FX</span>
+              <div class="seg" id="pLfoWaveSeg">
+                <button data-v="sine" class="on" type="button">SIN</button>
+                <button data-v="triangle" type="button">TRI</button>
+                <button data-v="sawtooth" type="button">SAW</button>
+                <button data-v="square" type="button">SQR</button>
+              </div>
+              <button id="rndModBtn" class="mini-dice" type="button" title="تاس مدولاسیون">🎲</button>
+            </div>
+            <div class="ctl-grid">
+              <label>نرخ LFO
+                <select id="pLfoRate">
+                  <option value="1/1">1/1</option><option value="1/2">1/2</option>
+                  <option value="1/4" selected>1/4</option><option value="1/8">1/8</option>
+                  <option value="1/16">1/16</option><option value="1/8T">1/8T</option>
+                </select>
+              </label>
+              <label>هدف LFO
+                <select id="pLfoTarget">
+                  <option value="cut" selected>فیلتر</option><option value="pitch">پیچ</option>
+                  <option value="vol">ولوم</option><option value="pan">پن</option>
+                </select>
+              </label>
+              <label>عمق LFO <b id="pLfoAmtV">0%</b><input id="pLfoAmt" type="range" min="0" max="1" step="0.01" value="0"></label>
+              <label>هدف Mod
+                <select id="pModTarget">
+                  <option value="pitch" selected>پیچ</option><option value="cut">فیلتر</option><option value="fm">FM</option>
+                </select>
+              </label>
+              <label>Mod A <b id="pModAV">1ms</b><input id="pModA" type="range" min="0.001" max="0.8" step="0.002" value="0.001"></label>
+              <label>Mod D <b id="pModDV">0.12s</b><input id="pModD" type="range" min="0.01" max="1.5" step="0.01" value="0.12"></label>
+              <label>Mod Amt <b id="pModAmtV">0%</b><input id="pModAmt" type="range" min="-1" max="1" step="0.02" value="0"></label>
+              <label>Drive <b id="pDriveV">0%</b><input id="pDrive" type="range" min="0" max="1" step="0.01" value="0"></label>
+              <label>Crush <b id="pCrushV">0%</b><input id="pCrush" type="range" min="0" max="1" step="0.01" value="0"></label>
+              <label>Delay Send <b id="pDlySendV">0%</b><input id="pDlySend" type="range" min="0" max="1" step="0.01" value="0"></label>
+              <label>Reverb Send <b id="pRevSendV">0%</b><input id="pRevSend" type="range" min="0" max="1" step="0.01" value="0"></label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="hybDeck" class="sr-only" aria-hidden="true"></div>
+    </aside>
+
+    <!-- COL 3 (Left in RTL): Global FX (4 Knobs + XY Pad + Macros) — ALWAYS visible desktop, mobile tab "افکت" -->
+    <aside class="fx-col panel" id="fxCol" aria-label="افکت‌های سراسری و XY Pad">
+      <div class="fx-head">
+        <div class="sec-title"><span class="sec-dot" style="background:#22D3EE;box-shadow:0 0 8px #22D3EE"></span>افکت‌های سراسری</div>
+        <select id="fxFltType" class="mini-sel" aria-label="نوع فیلتر کل">
+          <option value="lowpass">LPF</option>
+          <option value="highpass">HPF</option>
+          <option value="bandpass">BPF</option>
+        </select>
+      </div>
+
+      <!-- 4 Big Global FX 3D Knobs (Filter, Drive, Delay, Reverb) -->
+      <div id="fxKnobsRack" class="fx-knobs-rack" aria-label="۴ ناب افکت سراسری"></div>
+
+      <!-- Live XY Pad -->
+      <div id="xyPad" class="xy-pad" title="صفحه لمسی XY برای کنترل همزمان فیلتر و ریورب">
+        <div class="xy-grid"></div>
+        <div id="xyXLine" class="xy-line x"></div>
+        <div id="xyYLine" class="xy-line y"></div>
+        <div id="xyDot" class="xy-dot"></div>
+        <span id="xyRead" class="xy-read">Cutoff / Space</span>
+      </div>
+
+      <!-- 4 Quick Sound Macros -->
+      <div class="macro-grid" aria-label="ماکروهای سریع صدا">
+        <button id="macroBright" class="macro-btn" type="button" title="بالا بردن فیلتر و درخشش">☀ روشن‌تر</button>
+        <button id="macroShort" class="macro-btn" type="button" title="کوتاه‌تر کردن Decay">✂ کوتاه‌تر</button>
+        <button id="macroSpace" class="macro-btn" type="button" title="افزودن ریورب و دیلی">🌌 فضادارتر</button>
+        <button id="macroGritty" class="macro-btn" type="button" title="افزودن Drive">⚡ خش‌دارتر</button>
+      </div>
+
+      <div class="fx-footer">
+        <span id="v2LimBadge" class="lim-badge">● LIM -1.0 dBFS</span>
+        <span class="fx-meta">T2 · TITANIUM</span>
+      </div>
+
+      <!-- Synced native FX sliders (kept for app.js bindings & Menu deep FX) -->
+      <div class="sr-only" aria-hidden="true">
+        <b id="fxDrvV">0%</b><input id="fxDrv" type="range" min="0" max="0.65" step="0.01" value="0">
+        <b id="fxResV">0%</b><input id="fxRes" type="range" min="0" max="0.45" step="0.01" value="0">
+        <b id="fxDlyV">18%</b><input id="fxDly" type="range" min="0" max="0.65" step="0.01" value="0.18">
+        <b id="fxFbV">35%</b><input id="fxFb" type="range" min="0" max="0.78" step="0.01" value="0.35">
+        <b id="fxRevV">24%</b><input id="fxRev" type="range" min="0" max="1" step="0.01" value="0.24">
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- ===== MOBILE 4-TAB BOTTOM NAV (بزن / بساز / صدا / افکت) ===== -->
+  <nav id="mobNav" class="mob-nav" aria-label="ناوبری موبایل">
+    <button data-mob="play" class="active" type="button">
+      <span class="mn-ic">▣</span><span>بزن</span>
+    </button>
+    <button data-mob="build" type="button">
+      <span class="mn-ic">▦</span><span>بساز</span>
+    </button>
+    <button data-mob="sound" type="button">
+      <span class="mn-ic">◉</span><span>صدا</span>
+    </button>
+    <button data-mob="fx" type="button">
+      <span class="mn-ic">✦</span><span>افکت</span>
+    </button>
+  </nav>
+</div>
+
+<div id="sheetBackdrop" class="sheet-backdrop" aria-hidden="true"></div>
+
+<!-- ===== MENU MODAL (Export, Project Save, MIDI, Eco, Speaker, Help + Secondary Studios) ===== -->
+<div id="appMenu" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="menuTitle" style="display:none">
+  <div class="menu-card panel">
+    <div class="menu-head">
+      <h2 id="menuTitle">منو و ابزارها</h2>
+      <div class="menu-head-right">
+        <button id="menuCloseBtn" class="sm-btn" type="button" aria-label="بستن منو">✕ بستن</button>
+      </div>
+    </div>
+
+    <div class="menu-tabs" role="tablist">
+      <button class="mtab active" data-mtab="system" type="button">خروجی و سیستم</button>
+      <button class="mtab" data-mtab="fx" type="button">ابزارهای افکت</button>
+      <button class="mtab" data-mtab="mixer" type="button">میکسر ۱۶</button>
+      <button class="mtab" data-mtab="synth" type="button">سینث</button>
+      <button class="mtab" data-mtab="autoset" type="button">پخش خودکار</button>
+      <button class="mtab" data-mtab="playlist" type="button">پلی‌لیست</button>
+    </div>
+
+    <div class="menu-pane active" data-mtab="system">
+      <div class="menu-grid">
+        <button id="expWavBtn" class="menu-item" type="button">⬇ خروجی WAV (۱۶ بیتی)</button>
+        <button id="expJsonBtn" class="menu-item" type="button">⬇ ذخیره پروژه (JSON)</button>
+        <button id="expAtomBtn" class="menu-item" type="button">⬇ خروجی audio.js</button>
+        <button id="midiBtn" class="menu-item" type="button">🎹 اتصال MIDI</button>
+        <button id="micBtn" class="menu-item" type="button">🎤 ضبط میکروفون</button>
+        <button id="v2EcoBtn" class="menu-item" type="button">⚡ حالت سبک: خاموش</button>
+        <button id="v2SpkBtn" class="menu-item" type="button">📱 بلندگوی گوشی</button>
+        <button id="powerBtn" class="menu-item" type="button">⏻ پاور صدا</button>
+        <button id="v2HelpBtn" class="menu-item" type="button">؟ راهنما</button>
+      </div>
+    </div>
+
+    <div class="menu-pane" data-mtab="fx">
+      <div id="pane-fx">
+        <div class="touch-row">
+          <span>نوار لمسی فیلتر: <b id="touchVal">OFF</b></span>
+          <div id="touchStrip" class="touch-strip"><div id="touchFill" class="touch-fill"></div></div>
+        </div>
+        <div class="spec-row"><canvas id="specCanvas" width="480" height="64"></canvas></div>
+        <div class="xfade-row">
+          <label>DJ Crossfade <b id="xfadeV">50%</b><input id="djXfade" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+        </div>
+        <div id="oneKnobs" class="one-knobs"></div>
+      </div>
+    </div>
+
+    <div class="menu-pane" data-mtab="mixer">
+      <div id="mixList" class="mix-list"></div>
+      <button id="openMixInline" class="sr-only" aria-hidden="true">باز کردن میکسر</button>
+    </div>
+
+    <div class="menu-pane" data-mtab="synth">
+      <div id="pane-synth">
+        <div class="ctl-grid">
+          <label>پریست
+            <select id="syPreset">
+              <option value="felt">Felt Piano</option><option value="fm">FM Glass</option>
+              <option value="sub">Sub Bass</option><option value="pad">Warm Pad</option>
+            </select>
+          </label>
+          <label>موتور B
+            <select id="syEngB">
+              <option value="saw">Saw</option><option value="tri">Triangle</option><option value="sqr">Square</option>
+            </select>
+          </label>
+          <label>FM <b id="syFmV">0%</b><input id="syFm" type="range" min="0" max="1" step="0.01" value="0"></label>
+          <label>Sub <b id="sySubV">0%</b><input id="sySub" type="range" min="0" max="1" step="0.01" value="0"></label>
+          <label>Cutoff <b id="syCutV">2k</b><input id="syCut" type="range" min="150" max="12000" step="10" value="2000"></label>
+          <label>Decay <b id="syDecV">0.8s</b><input id="syDec" type="range" min="0.08" max="3" step="0.02" value="0.8"></label>
+        </div>
+        <div class="sp-btn-row">
+          <button id="syChord" class="sm-btn" type="button">حالت آکورد</button>
+          <button id="randSynthBtn" class="sm-btn" type="button">🎲 سینث تصادفی</button>
+          <button id="stampSynthBtn" class="sm-btn accent" type="button">ثبت روی پد فعلی</button>
+        </div>
+        <div id="synthKeys" class="synth-keys"></div>
+      </div>
+    </div>
+
+    <div class="menu-pane" data-mtab="autoset">
+      <div id="pane-autoset">
+        <div class="ctl-grid">
+          <label>سناریو
+            <select id="asScenario">
+              <option value="club">Club Journey</option><option value="chill">Chill Drift</option>
+              <option value="dark">Dark Tunnel</option><option value="custom">سفارشی</option>
+            </select>
+          </label>
+          <label>فاصله (ثانیه) <b id="asIntV">30</b><input id="asInterval" type="range" min="8" max="120" value="30"></label>
+        </div>
+        <div class="sp-btn-row">
+          <button id="asToggleBtn" class="sm-btn accent" type="button">شروع Auto-Set</button>
+          <button id="asStart2" class="sm-btn" type="button">شروع</button>
+          <button id="asSkipBtn" class="sm-btn" type="button">پرش بعدی</button>
+          <span id="asTimer" class="badge">00:00</span>
+        </div>
+        <div class="as-bar-wrap"><div id="asBar" class="as-bar"></div></div>
+        <div class="as-custom">
+          <select id="asAddGenre"></select>
+          <input id="asAddDur" type="number" min="5" max="300" value="30" title="مدت زمان (ثانیه)">
+          <button id="asAddBtn" class="sm-btn" type="button">+ افزودن</button>
+        </div>
+        <div id="asQueueTip" class="seq-tip"></div>
+        <div id="asCustomList" class="as-list"></div>
+      </div>
+    </div>
+
+    <div class="menu-pane" data-mtab="playlist">
+      <div id="pane-playlist">
+        <label class="drop-zone">
+          <span>📁 افزودن فایل صوتی به پلی‌لیست</span>
+          <input id="plFileIn" type="file" accept="audio/*" multiple hidden>
+        </label>
+        <div id="plList" class="pl-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 3-STEP ONBOARDING MODAL ===== -->
+<div id="onboardModal" class="menu-modal" role="dialog" aria-modal="true" style="display:none">
+  <div class="menu-card panel onboard-card">
+    <h2>شروع سریع SP-CHROMA DJS</h2>
+    <ol class="onb-list">
+      <li><b>بزن:</b> روی یکی از ۱۶ پد بزنید یا دکمه «پخش» را فشار دهید. رنگ هر پد خانواده صدایی آن را نشان می‌دهد.</li>
+      <li><b>بساز:</b> در سیکوئنسر روی خانه‌ها کلیک کنید تا ریتم بسازید و با TRIG / VEL / PROB / RAT آن را دقیق کنید.</li>
+      <li><b>صدا و افکت:</b> ناب‌های سه‌بعدی را عمودی بکشید (Shift = دقیق، دابل‌کلیک = ریست) یا از «تاس هوشمند» و صفحه XY استفاده کنید.</li>
+    </ol>
+    <button id="onboardCloseBtn" class="hw-btn tb-play full-btn" type="button">فهمیدم، شروع کن</button>
+  </div>
+</div>
+
+<!-- ===== PWA UPDATE BANNER ===== -->
+<div id="updateBanner" class="update-banner" style="display:none">
+  <span>نسخه جدید آماده است</span>
+  <button id="updateReloadBtn" class="sm-btn accent" type="button">به‌روزرسانی</button>
+</div>
+
+<script src="audio-engine.js"></script>
+<script src="smart-dice.js"></script>
+<script src="app.js"></script>
+<script src="knobs-ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "name": "SP-CHROMA DJS Hybrid Pad Synth",
+  "short_name": "SP-CHROMA DJS",
+  "description": "سمپلر و سینت سایزر هیبریدی ۱۶ پدی با سکوئنسر و افکت‌های آفلاین",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0A0D12",
+  "theme_color": "#0A0D12",
+  "lang": "fa",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
