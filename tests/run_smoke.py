@@ -116,6 +116,8 @@ async def run():
                 await page.click('.bass-cell[data-step="0"][data-degree="0"]')
                 note = await page.evaluate("() => S.bass.pat === 1 && S.bass.patterns[1][0].d === 0")
                 await page.evaluate("() => startSeq()")
+                # Step 0 is scheduled on the first tick; a click before it applies at once.
+                await page.wait_for_function("() => curStep > 0")
                 await page.click('.bass-chips button:nth-child(1)')
                 queued = await page.evaluate("() => S.bass.pat === 1 && S.bassNext === 0")
                 await page.wait_for_timeout(2600)
