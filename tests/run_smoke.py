@@ -55,6 +55,29 @@ async def run():
                 await page.add_script_tag(path=str(ROOT / "tests" / "smoke.js"))
                 result = await page.evaluate("() => window.runSpChromaSmoke()")
                 print(f"{viewport['width']}x{viewport['height']}: {len(result)} checks passed")
+                # A state saved with the old `mac` field must keep its values.
+                await page.evaluate("""
+                    () => {
+                        const padParams = S.slots.map(() => ({}));
+                        padParams[0] = {mac: {bright: 0.4, short: 0.3, space: 0.2, gritty: 0.1}};
+                        clearTimeout(saveTimer);
+                        localStorage.setItem(SAVE_KEY, JSON.stringify({padParams}));
+                    }
+                """)
+                await page.reload(wait_until="networkidle")
+                migrated = await page.evaluate("() => S.slots[0].macros")
+                if migrated != {"bright": 0.4, "short": 0.3, "space": 0.2, "gritty": 0.1}:
+                    failures.append(f"{viewport}: legacy mac not migrated: {migrated}")
+
+                lanes = await page.evaluate("""
+                    () => ['vel', 'prob', 'rat', 'trig'].every(lane => {
+                        document.querySelector(`.lane-btn[data-lane="${lane}"]`).click();
+                        const on = [...document.querySelectorAll('.lane-btn.active')];
+                        return S.lane === lane && on.length === 1 && on[0].dataset.lane === lane;
+                    })
+                """)
+                if not lanes:
+                    failures.append(f"{viewport}: lane buttons do not show the selected lane")
                 await context.close()
 
             await browser.close()

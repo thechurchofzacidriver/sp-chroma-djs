@@ -130,7 +130,6 @@ function renderCustomQueue(){
 /* ====== BESPOKE SYNTH KIT (Includes 808 Sub, Burial Vox, Nils Felt Piano, Ólafur Strings!) ====== */
 function ensureSlotDefaults(slot){
   if (!slot) return slot;
-  const hasMacros = slot.macros && typeof slot.macros === 'object';
   const legacyMac = slot.mac && typeof slot.mac === 'object' ? slot.mac : null;
   const defs = {
     mode:'oneshot', startNorm:0, endNorm:1, pitchSt:0, fineCt:0, pan:0,
@@ -144,7 +143,8 @@ function ensureSlotDefaults(slot){
     bufRev:null
   };
   for (const k in defs) if (slot[k] === undefined) slot[k] = k === 'macros' ? {...defs.macros} : defs[k];
-  if (!hasMacros && legacyMac) {
+  // Saved values are assigned onto kit slots that already carry zeroed macros, so `mac` wins.
+  if (legacyMac) {
     slot.macros = Object.assign({}, slot.macros || {}, {
       bright: legacyMac.bright,
       short: legacyMac.short,
@@ -1354,7 +1354,7 @@ function wire(){
   }));
   document.querySelectorAll('.lane-btn').forEach(b=>b.addEventListener('click',()=>{
     S.lane=b.dataset.lane;
-    document.querySelectorAll('.lane-btn').forEach(x=>x.classList.toggle('lit',x===b));
+    document.querySelectorAll('.lane-btn').forEach(x=>x.classList.toggle('active',x===b));
     refreshSteps();
   }));
 
