@@ -16,6 +16,8 @@
 - `audio-engine.js` — موتور صوتی
 - `knobs-ui.js` — کنترل‌های چرخشی
 - `smart-dice.js` — تولید هوشمند الگو و پارامتر
+- `bass-engine.js` و `bass-ui.js` — بیس‌لاین
+- `chord-engine.js` و `chord-ui.js` — پد آکوردی
 - `scheduler-worker.js` — زمان‌بندی سکوئنسر
 - `sw.js` و `manifest.json` — قابلیت‌های PWA
 - `assets/` — آیکن‌های برنامه

@@ -851,7 +851,20 @@ html, body {
 .seq-panel.show-bass .bass-pane { display: flex; }
 .seq-panel.show-bass .seq-lanes, .seq-panel.show-bass .seq-quick-fx, .seq-panel.show-bass .drum-matrix-wrap,
 .seq-panel.show-bass .steps-wrap, .seq-panel.show-bass .pat-chips, .seq-panel.show-bass #clrPatBtn,
-.seq-panel.show-bass #mobGridToggle { display: none !important; }
+.seq-panel.show-bass #mobGridToggle,
+.seq-panel.show-chord .seq-lanes, .seq-panel.show-chord .seq-quick-fx, .seq-panel.show-chord .drum-matrix-wrap,
+.seq-panel.show-chord .steps-wrap, .seq-panel.show-chord .pat-chips, .seq-panel.show-chord #clrPatBtn,
+.seq-panel.show-chord #mobGridToggle { display: none !important; }
+.chord-pane { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 6px; }
+.seq-panel.show-chord .chord-pane { display: flex; }
+.chord-bar .chord-power { min-height: 28px; font-family: inherit; }
+.chord-bar .lit { background: #22D3EE; color: #04121a; }
+.chord-grid { flex: 1 1 auto; min-height: 160px; overflow: auto; direction: ltr; }
+.chord-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin-bottom: 2px; }
+.chord-cell { height: 20px; padding: 0; border-radius: 5px; cursor: pointer; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.04); color: var(--text-2, var(--text-1)); font: 11px var(--font-mono); }
+@media (max-width: 900px) { .chord-cell { height: 30px; font-size: 13px; } }
+.chord-cell.on { background: #22D3EE; color: #04121a; font-weight: 800; }
+.chord-cell.play { border-color: #fff; }
 .bass-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; direction: ltr; }
 .bass-bar select { background: var(--btn-bg); color: var(--text-1); border: 1px solid var(--btn-border); border-radius: 6px; min-height: 28px; }
 .bass-chips { display: flex; gap: 2px; }

@@ -61,6 +61,8 @@
 
   let cells = [], scrolled = false;
   function render() {
+    // The chord names follow the same root and scale.
+    if (window.SP_CHORD_UI) SP_CHORD_UI.render();
     const b = S.bass, len = SP_BASS.SCALES[b.scale].length, p = b.patterns[b.pat];
     power.textContent = b.on ? 'بیس روشن' : 'بیس خاموش';
     power.classList.toggle('lit', b.on);

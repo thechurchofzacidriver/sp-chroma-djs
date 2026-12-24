@@ -73,6 +73,7 @@ function makePat(){
 const S = {
   on:false, ctx:null, node:null, fx:'worklet', padBus:null, djGain:null, master:null, analyser:null,
   bass:SP_BASS.defaults(), bassNext:null,
+  chords:SP_CHORD.defaults(), chordNext:null, chordBar:0,
   playing:false, rec:false, hold:false, song:false, muteMode:false, padMode:'play',
   bpm:118, swing:0.22, pat:0, sel:0, lane:'trig', curGenre:'burial',
   params:{volume:0,cutoff:14000,resonance:0.2,drive:0.15,delayMix:0.22,delayFb:0.42,reverb:0.28,reverbSize:0.65,lofi:0,bpm:118},
@@ -321,6 +322,9 @@ async function buildEngine(){
   S.duckBass = S.ctx.createGain(); S.duckBass.connect(S.mxStage.input);
   S.bassVoice = SP_BASS.createVoice(S.ctx, S.duckBass);
   S.bassVoice.update(S.bass, true);
+  // The chord pad shares the bass bus: same kick pump, macros and reverb send.
+  S.chordVoice = SP_CHORD.createVoice(S.ctx, S.duckBass);
+  S.chordVoice.update(S.chords);
   S.drv.connect(S.flt);
   S.flt.connect(S.spkHpf);
   S.flt.connect(S.dly); S.dly.connect(S.dlyFb); S.dlyFb.connect(S.dly); S.dly.connect(S.dlyMix); S.dlyMix.connect(S.spkHpf);
@@ -342,6 +346,7 @@ function applyParams(){
   const fx = SP_FX.effective(S.params);
   if (S.mxStage) S.mxStage.set(S.params, true);
   if (S.bassVoice) { S.bassVoice.setTone(SP_FX.bassTone(S.params)); bassUpdate(); }
+  if (S.chordVoice) { S.chordVoice.setTone(SP_FX.bassTone(S.params)); chordUpdate(); }
   const safeRes = clamp(fx.resonance || 0, 0, 0.45);
   const safeDrv = clamp(fx.drive || 0, 0, 0.65);
   S.flt.frequency.setTargetAtTime(clamp(fx.cutoff, 140, 18500), now, 0.025);
@@ -704,7 +709,7 @@ function initSchedWorker(){
 function startSeq(){
   if(!S.on){powerOn().then(()=>startSeq());return;}
   if(S.playing)return;
-  S.playing=true; curStep=0; lagCount=0; nextTime=S.ctx.currentTime+0.06;
+  S.playing=true; curStep=0; S.chordBar=0; lagCount=0; nextTime=S.ctx.currentTime+0.06;
   const w = initSchedWorker();
   if (w) w.postMessage({cmd:'start', intervalMs:25});
   else schedTimer=setInterval(schedTick,25);
@@ -717,6 +722,9 @@ function stopSeq(){
   bassStop();
   if (S.bassNext != null) { S.bass.pat = S.bassNext; S.bassNext = null; SP_BASS_UI.render(); }
   SP_BASS_UI.step(-1);
+  chordStop();
+  if (S.chordNext != null) { S.chords.pat = S.chordNext; S.chordNext = null; SP_CHORD_UI.render(); }
+  SP_CHORD_UI.step(-1);
   SP_PERF.stopped();
   drawQ.length=0; stepEls.forEach(e=>e.classList.remove('play')); uiTransport();
 }
@@ -745,10 +753,24 @@ function schedTick(){
     }
     if (curStep === 0 && S.bassNext != null) { S.bass.pat = S.bassNext; S.bassNext = null; saveState(); setTimeout(SP_BASS_UI.render, Math.max(0, (t - S.ctx.currentTime) * 1000)); }
     if (S.bassVoice && !S.brk) SP_BASS.playStep(S.bassVoice, S.bass, curStep, t, sd, SP_FX.macros(S.params).short);
-    drawQ.push({s:curStep, t});
+    if (curStep === 0) {
+      if (S.chordNext != null) { S.chords.pat = S.chordNext; S.chordNext = null; S.chordBar = 0; saveState(); setTimeout(SP_CHORD_UI.render, Math.max(0, (t - S.ctx.currentTime) * 1000)); }
+      if (S.chordVoice) S.chordVoice.playBar(S.chords, S.bass, S.chordBar, nextTime, sd * 16);
+    }
+    drawQ.push({s:curStep, t, chord: S.chords.on ? Math.floor(S.chordBar / S.chords.bars) % 4 : -1});
+    if (curStep === 15) S.chordBar++;
     nextTime += sd; curStep = (curStep + 1) % 16;
     if (curStep === 0 && S.song) { S.pat = (S.pat + 1) % 4; setTimeout(refreshAll, 20); }
   }
+}
+function chordStop(){ if (S.chordVoice) S.chordVoice.stop(); }
+function chordUpdate(){ if (S.chordVoice) S.chordVoice.update(S.chords); }
+async function chordPreview(degree){
+  if (!S.on) await powerOn();
+  if (S.playing) return;
+  const t = S.ctx.currentTime + 0.01;
+  S.chordVoice.update(S.chords);
+  S.chordVoice.chord(S.chords, S.bass, degree, t, t + 1.1);
 }
 function bassStop(){ if (S.bassVoice) S.bassVoice.stop(); }
 function bassUpdate(){ if (S.bassVoice) S.bassVoice.update(S.bass, true); }
@@ -1304,7 +1326,7 @@ function drawWave(){
 let lastDrawMs = 0;
 function frame(ts){
   requestAnimationFrame(frame);
-  if(S.ctx){while(drawQ.length&&drawQ[0].t<=S.ctx.currentTime){const s=drawQ.shift().s; SP_BASS_UI.step(s);stepEls.forEach((e,i)=>e.classList.toggle('play',i===s)); matrixCells.forEach(rc=>rc.forEach((c,i)=>c.classList.toggle('play',i===s)));}}
+  if(S.ctx){while(drawQ.length&&drawQ[0].t<=S.ctx.currentTime){const q=drawQ.shift(), s=q.s; SP_CHORD_UI.step(q.chord); SP_BASS_UI.step(s);stepEls.forEach((e,i)=>e.classList.toggle('play',i===s)); matrixCells.forEach(rc=>rc.forEach((c,i)=>c.classList.toggle('play',i===s)));}}
   const minGap = S.ecoMode ? 33 : 16; // 30 fps in ECO mode
   if (ts - lastDrawMs >= minGap) {
     lastDrawMs = ts;
@@ -1561,7 +1583,8 @@ function wire(){
   // Real Offline 16-bit PCM WAV Export through SAME master signal chain as live playback
   window.renderCurrentLoopOffline = async function(opts = {}) {
     const sr = opts.sampleRate || 44100;
-    const bars = opts.bars || 2;
+    // With the chord pad on, one export holds the whole progression.
+    const bars = opts.bars || (S.chords.on ? 4 * S.chords.bars : 2);
     const params = opts.params ? Object.assign({}, S.params, opts.params) : S.params;
     const sd = stepDurOf(S.bpm);
     const dur = sd * 16 * bars + 1.0;
@@ -1585,8 +1608,12 @@ function wire(){
     bassVoice.update(S.bass, true);
     const bassCut = offCtx.createBiquadFilter(); bassCut.type = 'highpass'; bassCut.frequency.value = 110;
     duckBass.connect(bassCut); bassCut.connect(chain.sendRev);
+    const chordVoice = SP_CHORD.createVoice(offCtx, duckBass);
+    chordVoice.setTone(SP_FX.bassTone(params));
+    chordVoice.update(S.chords);
     const p = S.patterns[S.pat];
     for (let b = 0; b < bars; b++) {
+      chordVoice.playBar(S.chords, S.bass, b, b * 16 * sd, 16 * sd);
       for (let st = 0; st < 16; st++) {
         const t0 = (b * 16 + st) * sd + swingOff(st, S.swing, S.bpm);
         SP_BASS.playStep(bassVoice, S.bass, st, t0, sd, SP_FX.macros(params).short);
@@ -1612,7 +1639,7 @@ function wire(){
     if(!S.on) await powerOn();
     toast('در حال رندر آفلاین WAV…');
     try {
-      const { rendered, stats } = await window.renderCurrentLoopOffline({ bars: 2 });
+      const { rendered, stats } = await window.renderCurrentLoopOffline();
       const blob = window.SP_AUDIO.encodeWav16(rendered);
       dl(blob, `sp-chroma-djs-${S.curGenre || 'loop'}-${Math.round(S.bpm)}bpm.wav`);
       toast(`WAV آماده شد (پیک: ${stats.peakDb.toFixed(1)} dBFS · کلیپ: ${stats.clipped})`);
@@ -1704,7 +1731,7 @@ function wire(){
   $('#openMixInline').addEventListener('click', ()=>{document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.id==='pane-mix'));renderMixer();});
 
   const dl=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},600);};
-  $('#expJsonBtn').addEventListener('click', ()=>{const padParams=S.slots.map(s=>{if(!s)return null;const{data,buf,bufPP,bufRev,...rest}=s;return rest;});dl(new Blob([JSON.stringify({bpm:S.bpm,swing:S.swing,params:S.params,patterns:S.patterns,padParams,bass:S.bass},null,1)],{type:'application/json'}),'sp-chroma-djs-hybrid-patch.json');toast('Exported hybrid patch JSON');});
+  $('#expJsonBtn').addEventListener('click', ()=>{const padParams=S.slots.map(s=>{if(!s)return null;const{data,buf,bufPP,bufRev,...rest}=s;return rest;});dl(new Blob([JSON.stringify({bpm:S.bpm,swing:S.swing,params:S.params,patterns:S.patterns,padParams,bass:S.bass,chords:S.chords},null,1)],{type:'application/json'}),'sp-chroma-djs-hybrid-patch.json');toast('Exported hybrid patch JSON');});
   $('#expAtomBtn').addEventListener('click', ()=>{dl(new Blob(['export const spSampler='+spSampler.toString()+';'],{type:'text/javascript'}),'audio.js');toast('Exported audio.js atom');});
   $('#midiBtn').addEventListener('click', () => SP_PERF.connectMidi());
   let micRec=null, micChunks=[];
@@ -1774,7 +1801,7 @@ function saveState(){
         const {data, buf, bufPP, bufRev, ...rest} = s;
         return rest;
       });
-      localStorage.setItem(SAVE_KEY, JSON.stringify({bpm:S.bpm, swing:S.swing, params:S.params, patterns:S.patterns, padParams, bass:S.bass, genre:S.curGenre}));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({bpm:S.bpm, swing:S.swing, params:S.params, patterns:S.patterns, padParams, bass:S.bass, chords:S.chords, genre:S.curGenre}));
     } catch(e){}
   }, 350);
 }
@@ -1786,6 +1813,7 @@ function loadState(){
     if (typeof st.swing === 'number') S.swing = clamp(st.swing, 0, 0.55);
     if (st.params) Object.assign(S.params, st.params);
     if (st.bass) S.bass = SP_BASS.normalize(st.bass);
+    if (st.chords) S.chords = SP_CHORD.normalize(st.chords);
     if (GENRES[st.genre]) S.curGenre = st.genre;
     if (Array.isArray(st.patterns) && st.patterns.length === 4) S.patterns = st.patterns;
     if (Array.isArray(st.padParams)) {
@@ -1948,7 +1976,7 @@ function stopAllVoices(){
   const now = S.ctx.currentTime;
   Object.values(S.activeVoices).flat().forEach(v => { try { v.g.gain.cancelScheduledValues(now); v.g.gain.setTargetAtTime(0, now, 0.01); v.src.stop(now + 0.08); if (v.osc) v.osc.stop(now + 0.08); } catch(e){} });
   S.activeVoices = {}; S.chokeMap = {};
-  bassStop();
+  bassStop(); chordStop();
 }
 // Every sound setting back to the clean sound of the current style. Patterns are kept.
 function resetSound(){
@@ -1965,6 +1993,9 @@ function resetSound(){
   $('#djXfade').value = 0; $('#xfadeV').textContent = '0%';
   if (S.padBus) S.padBus.gain.value = 0.62;
   if (S.djGain) S.djGain.gain.value = 0.35;
+  const dc = SP_CHORD.defaults();
+  for (const k of SP_CHORD.TONE) S.chords[k] = dc[k];
+  SP_CHORD_UI.knobs(); chordUpdate();
   bassUpdate(); refreshAll(); applyParams(); syncVisualControls(); SP_BASS_UI.render(); uiTransport();
 }
 loadState();
@@ -1997,7 +2028,7 @@ function clonePadSnap(s) {
 function snapshotFullState() {
   return JSON.stringify({
     bpm: S.bpm, swing: S.swing, params: S.params,
-    patterns: S.patterns, padParams: S.slots.map(clonePadSnap), bass: S.bass
+    patterns: S.patterns, padParams: S.slots.map(clonePadSnap), bass: S.bass, chords: S.chords
   });
 }
 function restoreFullState(raw) {
@@ -2005,7 +2036,9 @@ function restoreFullState(raw) {
   if (snap.bpm) S.bpm = clamp(+snap.bpm, 40, 200);
   if (typeof snap.swing === 'number') S.swing = clamp(snap.swing, 0, 0.55);
   if (snap.params) { delete S.params.mx; Object.assign(S.params, snap.params); }
+  if (snap.chords) { S.chords = SP_CHORD.normalize(snap.chords); S.chordNext = null; if (!S.chords.on) chordStop(); }
   if (snap.bass) { S.bass = SP_BASS.normalize(snap.bass); SP_BASS_UI.render(); bassUpdate(); }
+  if (snap.chords) { SP_CHORD_UI.render(); SP_CHORD_UI.knobs(); chordUpdate(); }
   if (snap.patterns) S.patterns = snap.patterns;
   if (snap.padParams) snap.padParams.forEach((pp, i) => {
     if (pp && S.slots[i]) {

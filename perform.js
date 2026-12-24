@@ -10,12 +10,15 @@ window.SP_PERF = (() => {
   /* ---- scenes and drum pattern, both switching on the bar ---- */
   let scenes = read(SCENE_KEY, [null, null, null, null]), saving = false, current = -1;
   const snapshot = () => JSON.parse(JSON.stringify({bpm:S.bpm, swing:S.swing, params:S.params, pat:S.pat,
-    patterns:S.patterns, pads:S.slots.map(clonePadSnap), bass:S.bass, genre:S.curGenre || null}));
+    patterns:S.patterns, pads:S.slots.map(clonePadSnap), bass:S.bass, chords:S.chords, genre:S.curGenre || null}));
   function applyData(scene) {
     const s = JSON.parse(JSON.stringify(scene));
     if (s.preset) s.pads.forEach((pad, i) => { resetPad(i); if (S.slots[i].user) s.pads[i] = null; });
     S.bpm = s.bpm; S.swing = s.swing; S.pat = s.pat; S.patterns = s.patterns; S.curGenre = s.genre;
-    S.bass = SP_BASS.normalize(s.bass); S.bassNext = null; S.patNext = null;
+    S.bass = SP_BASS.normalize(s.bass); S.bassNext = null;
+    // Scenes without chords (presets, older saves) switch the pad off but keep your progressions.
+    S.chords = SP_CHORD.normalize(s.chords || {progs: S.chords.progs}); S.chordNext = null; S.chordBar = 0;
+    if (!S.chords.on) chordStop(); S.patNext = null;
     delete S.params.mx; Object.assign(S.params, s.params);
     s.pads.forEach((pad, i) => {
       if (!pad || !S.slots[i]) return;
@@ -27,7 +30,7 @@ window.SP_PERF = (() => {
     id('swingRange').value = Math.round(S.swing * 100);
     id('tempoFader').value = S.bpm; id('dspBpm').textContent = S.bpm;
     if (GENRES[S.curGenre]) id('genreSelect').value = S.curGenre;
-    refreshAll(); applyParams(); syncVisualControls(); SP_BASS_UI.render(); paint(); saveState();
+    refreshAll(); applyParams(); syncVisualControls(); SP_BASS_UI.render(); SP_CHORD_UI.render(); SP_CHORD_UI.knobs(); paint(); saveState();
   }
   function recall(i) {
     if (!scenes[i]) return toast('این Scene خالی است');
@@ -120,7 +123,7 @@ window.SP_PERF = (() => {
   const releaseAll = () => [...held].forEach(k => hold(k, false));
 
   /* ---- performance lock ---- */
-  const LOCKED = '#soundPanel,#steps,#drumMatrix,.bass-grid,.bass-bar select,.bass-bar .sm-btn,.bass-knobs,#clrPatBtn,' +
+  const LOCKED = '#soundPanel,#steps,#drumMatrix,.bass-grid,.chord-grid,.bass-bar select,.bass-bar .sm-btn,.bass-knobs,#clrPatBtn,' +
     '#randBeatBtn,#randVibeBtn,#euclidBtn,#genreSelect,#genreRibbon,.tb-bpm,#tapBtn,#swingRange,#v2UndoBtn,#v2RedoBtn,' +
     '#menuBtn,#recBtn,#mMute,#sceneSaveBtn,#midiLearnBtn';
   let locked = false;
@@ -174,7 +177,7 @@ window.SP_PERF = (() => {
   }
   document.addEventListener('pointerdown', e => {
     if (!learning) return;
-    const knob = e.target.closest('[data-midi]'), h = e.target.closest('.hold-btn'), b = e.target.closest('.scene-btn,#breakBtn,#playBtn,#stopBtn');
+    const knob = e.target.closest('[data-midi]'), h = e.target.closest('.hold-btn'), b = e.target.closest('.scene-btn,#breakBtn,#playBtn,#stopBtn,#chordPowerBtn,.chord-chip');
     target = knob ? 'knob|' + knob.dataset.midi : h ? 'hold|' + h.id.slice(5) : b ? 'click|' + b.id : target;
     if (target) toast('حالا ناب یا دکمه‌ی کنترلر را تکان دهید');
   }, true);
