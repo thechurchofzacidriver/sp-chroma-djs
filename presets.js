@@ -9,7 +9,7 @@ window.SP_PRESETS = (() => {
     text.split(' ').forEach(n => { const [, i, d, f] = n.match(/^(\d+):(\d+)([as]*)$/); p[+i] = {d:+d, acc:f.includes('a'), slide:f.includes('s')}; });
     return p;
   };
-  const tone = (wave, cutoff, reso, env, drive, gate, detune, level) => ({wave, cutoff, reso, env, drive, gate, detune, level});
+  const tone = (wave, cutoff, reso, env, drive, gate, detune, level) => ({wave, cutoff, reso, env, drive, gate, detune, level, wob:0, wobRate:1, sub:.5});
   const BASS = {
     sub808:  {name:'808 Sub',        root:5,  scale:'minor',      sound:tone('sine', .55, .05, .2, .35, 3.5, 0, .9),        notes:'0:7a 6:7 10:9s 11:7'},
     house:   {name:'House offbeat',  root:9,  scale:'minor',      sound:tone('sawtooth', .42, .25, .45, .2, .9, 0, .8),     notes:'2:7 6:7 10:7a 14:9'},

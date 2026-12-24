@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = 'sp-chroma-djs-v6.5.0';
+const CACHE_NAME = 'sp-chroma-djs-v6.6.0';
 const ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const ASSETS = [
   './chord-ui.js',
   './perform.js',
   './presets.js',
+  './live-view.js',
   './app.js',
   './knobs-ui.js',
   './manifest.json',

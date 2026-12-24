@@ -13,6 +13,8 @@ window.SP_PERF = (() => {
     patterns:S.patterns, pads:S.slots.map(clonePadSnap), bass:S.bass, chords:S.chords, genre:S.curGenre || null}));
   function applyData(scene) {
     const s = JSON.parse(JSON.stringify(scene));
+    // Beat lock: the drum patterns and tempo stay, everything else follows the scene.
+    if (S.beatLock) Object.assign(s, {bpm:S.bpm, swing:S.swing, pat:S.pat, patterns:S.patterns, genre:S.curGenre});
     if (s.preset) s.pads.forEach((pad, i) => { resetPad(i); if (S.slots[i].user) s.pads[i] = null; });
     S.bpm = s.bpm; S.swing = s.swing; S.pat = s.pat; S.patterns = s.patterns; S.curGenre = s.genre;
     S.bass = SP_BASS.normalize(s.bass); S.bassNext = null;
@@ -291,7 +293,7 @@ window.SP_PERF = (() => {
     });
     paint();
   }
-  const api = {wire, toggleMute, playScene, fillScenes, selectPattern, barStart, stopped, connect, connectMidi, message, reset, tap, lastRecording:0, get locked() { return locked; }};
+  const api = {wire, hold, toggleMute, playScene, fillScenes, selectPattern, barStart, stopped, connect, connectMidi, message, reset, tap, lastRecording:0, get locked() { return locked; }};
   return api;
 })();
 SP_PERF.wire();

@@ -72,7 +72,7 @@ function makePat(){
 
 const S = {
   on:false, ctx:null, node:null, fx:'worklet', padBus:null, djGain:null, master:null, analyser:null,
-  bass:SP_BASS.defaults(), bassNext:null, muteNext:new Map(),
+  bass:SP_BASS.defaults(), bassNext:null, beatLock:false, muteNext:new Map(),
   chords:SP_CHORD.defaults(), chordNext:null, chordBar:0,
   playing:false, rec:false, hold:false, song:false, muteMode:false, padMode:'play',
   bpm:118, swing:0.22, pat:0, sel:0, lane:'trig', curGenre:'burial',
@@ -752,6 +752,7 @@ function schedTick(){
       }
     }
     if (curStep === 0 && S.bassNext != null) { S.bass.pat = S.bassNext; S.bassNext = null; saveState(); setTimeout(SP_BASS_UI.render, Math.max(0, (t - S.ctx.currentTime) * 1000)); }
+    if (curStep === 0 && S.bassVoice) S.bassVoice.sync(S.bass, S.bpm, nextTime);
     if (S.bassVoice && !S.brk) SP_BASS.playStep(S.bassVoice, S.bass, curStep, t, sd, SP_FX.macros(S.params).short);
     if (curStep === 0) {
       if (S.chordNext != null) { S.chords.pat = S.chordNext; S.chordNext = null; S.chordBar = 0; saveState(); setTimeout(SP_CHORD_UI.render, Math.max(0, (t - S.ctx.currentTime) * 1000)); }
@@ -773,7 +774,7 @@ async function chordPreview(degree){
   S.chordVoice.chord(S.chords, S.bass, degree, t, t + 1.1);
 }
 function bassStop(){ if (S.bassVoice) S.bassVoice.stop(); }
-function bassUpdate(){ if (S.bassVoice) S.bassVoice.update(S.bass, true); }
+function bassUpdate(){ if (S.bassVoice) { S.bassVoice.update(S.bass, true); S.bassVoice.sync(S.bass, S.bpm); } }
 async function bassPreview(i){
   if (!S.on) await powerOn();
   const step = S.bass.patterns[S.bass.pat][i];
@@ -788,6 +789,7 @@ function uiTransport(){
 
 /* ====== GENRE LOADER & RANDOMIZERS ====== */
 async function loadGenre(key){
+  if (S.beatLock) { const gs = document.getElementById('genreSelect'); if (gs) gs.value = S.curGenre; return toast('قفل بیت روشن است'); }
   const g = GENRES[key]; if (!g) return;
   if (!S.on) await powerOn();
   pushUndo();
@@ -807,6 +809,7 @@ async function loadGenre(key){
   toast('Loaded ' + g.name + ' (' + g.bpm + ' BPM)');
 }
 function randomBeat(){
+  if (S.beatLock) return toast('قفل بیت روشن است');
   pushUndo();
   const p = S.patterns[S.pat];
   for(let r=0;r<16;r++){ p.steps[r].fill(false); p.rat[r].fill(1); p.prob[r].fill(1); }
@@ -853,6 +856,7 @@ function syncVisualControls(flash=false){
   if (window.__spSyncXY) window.__spSyncXY();
 }
 function randomVibe(){
+  if (S.beatLock) return toast('قفل بیت روشن است');
   pushUndo();
   const picks=[
     {n:'Burial Mist',cutoff:2800,resonance:0.28,reverb:0.72,reverbSize:0.9,delayMix:0.38,delayFb:0.54,drive:0.22,lofi:1},
@@ -1615,6 +1619,7 @@ function wire(){
     const p = S.patterns[S.pat];
     for (let b = 0; b < bars; b++) {
       chordVoice.playBar(S.chords, S.bass, b, b * 16 * sd, 16 * sd);
+      bassVoice.sync(S.bass, S.bpm, b * 16 * sd);
       for (let st = 0; st < 16; st++) {
         const t0 = (b * 16 + st) * sd + swingOff(st, S.swing, S.bpm);
         SP_BASS.playStep(bassVoice, S.bass, st, t0, sd, SP_FX.macros(params).short);
@@ -1990,7 +1995,7 @@ function resetSound(){
   Object.assign(S.params, JSON.parse(FACTORY.params));
   if (GENRES[S.curGenre]) Object.assign(S.params, GENRES[S.curGenre].fx);
   const d = SP_BASS.defaults();
-  for (const k of ['level','cutoff','reso','env','drive','wave','gate','detune']) S.bass[k] = d[k];
+  for (const k of ['level','cutoff','reso','env','drive','wave','gate','detune','wob','wobRate','sub']) S.bass[k] = d[k];
   $('#fxFltType').value = 'lowpass'; if (S.flt) S.flt.type = 'lowpass';
   $('#djXfade').value = 0; $('#xfadeV').textContent = '0%';
   if (S.padBus) S.padBus.gain.value = 0.62;

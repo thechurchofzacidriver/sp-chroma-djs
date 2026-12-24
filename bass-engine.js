@@ -6,6 +6,8 @@ window.SP_BASS = (() => {
     phrygian:[0,1,3,5,7,8,10], pentatonic:[0,3,5,7,10]
   };
   const ROOTS = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  // Wobble speeds: label and cycles per beat.
+  const WOBBLE = [['1/4',1], ['1/8',2], ['1/8T',3], ['1/16',4]];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const emptyPattern = () => Array.from({length:16}, () => null);
 
@@ -17,7 +19,7 @@ window.SP_BASS = (() => {
     return p;
   }
   function defaults() {
-    return {on:true, pat:0, root:9, scale:'minor', level:0.8, cutoff:0.38, reso:0.45, env:0.5, drive:0.3, wave:'sawtooth', gate:1, detune:0,
+    return {on:true, pat:0, root:9, scale:'minor', level:0.8, cutoff:0.38, reso:0.45, env:0.5, drive:0.3, wave:'sawtooth', gate:1, detune:0, wob:0, wobRate:1, sub:0.5,
       dice:{style:'house', seed:1, density:0.5, lockNotes:false, lockRhythm:false},
       patterns:[demoPattern(), ...Array.from({length:7}, emptyPattern)]};
   }
@@ -26,6 +28,7 @@ window.SP_BASS = (() => {
     if (!SCALES[b.scale]) b.scale = 'minor';
     if (!Array.isArray(b.patterns) || b.patterns.length !== 8) b.patterns = defaults().patterns;
     b.pat = clamp(b.pat | 0, 0, 7);
+    if (!WOBBLE[b.wobRate]) b.wobRate = 1;
     b.dice = Object.assign(defaults().dice, b.dice);
     if (window.SP_BASS_STYLES && !SP_BASS_STYLES[b.dice.style]) b.dice.style = 'house';
     delete b.next;
@@ -50,6 +53,19 @@ window.SP_BASS = (() => {
     mix.connect(flt); flt.connect(flt2); flt2.connect(shaper); shaper.connect(amp);
     subGain.connect(amp); amp.connect(out); out.connect(dest);
     osc.start(); osc2.start(); sub.start();
+    // Wobble: one LFO on the detune of both filters, restarted on every bar to stay on the beat.
+    const wobble = ctx.createGain(); wobble.gain.value = 0;
+    wobble.connect(flt.detune); wobble.connect(flt2.detune);
+    let lfo = null;
+    function sync(b, bpm, t) {
+      const rate = bpm / 60 * WOBBLE[b.wobRate][1];
+      if (lfo && t === undefined) return lfo.frequency.setValueAtTime(rate, ctx.currentTime);
+      if (!b.wob && !lfo) return;
+      const next = ctx.createOscillator(), at = t === undefined ? ctx.currentTime : t;
+      next.frequency.value = rate; next.connect(wobble); next.start(at);
+      if (lfo) lfo.stop(at);
+      lfo = next;
+    }
     let drive = -1;
     let tone = 1;
     const cut = b => 70 * Math.pow(80, b.cutoff) * tone;
@@ -62,6 +78,8 @@ window.SP_BASS = (() => {
       twin.gain.setTargetAtTime(d ? 1 : 0, t, 0.02);
       flt.Q.setTargetAtTime(0.7 + b.reso * 14, t, 0.02);
       flt2.Q.value = 0.7;
+      wobble.gain.setTargetAtTime((b.wob || 0) * 2400, t, 0.02);
+      subGain.gain.setTargetAtTime((b.sub ?? 0.5) * 1.4, t, 0.02);
       out.gain.setTargetAtTime(b.level * 0.75, t, 0.02);
       if (b.drive !== drive) {
         drive = b.drive;
@@ -103,7 +121,7 @@ window.SP_BASS = (() => {
       amp.gain.cancelScheduledValues(t);
       amp.gain.setTargetAtTime(0, t, 0.012);
     }
-    return {update, note, stop, amp, osc, out, setTone: v => { tone = v; }};
+    return {update, sync, note, stop, amp, osc, out, setTone: v => { tone = v; }};
   }
 
   function playStep(voice, b, i, t, stepDur, shortAmount) {
@@ -114,5 +132,5 @@ window.SP_BASS = (() => {
     voice.note(b, step, t, stepDur * (step.slide ? 1 : 1 - 0.7 * (shortAmount || 0)), !!(prev && prev.slide));
     return true;
   }
-  return {SCALES, ROOTS, defaults, normalize, midiOf, createVoice, playStep, emptyPattern};
+  return {SCALES, ROOTS, WOBBLE, defaults, normalize, midiOf, createVoice, playStep, emptyPattern};
 })();

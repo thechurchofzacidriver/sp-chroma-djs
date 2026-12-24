@@ -953,3 +953,40 @@ html, body {
   .perf-bar > .preset-grp, .perf-bar > .perf-tools { display: none; }
   .perf-bar.more > .preset-grp, .perf-bar.more > .perf-tools { display: flex; }
 }
+
+/* ---- live view ---- */
+.live-enter { border-color: #22D3EE !important; color: #7ff0ff; font-weight: 800; white-space: nowrap; }
+.live-view { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; gap: 8px; padding: 10px; overflow-y: auto; background: #0b0f17; }
+.live-view[hidden] { display: none; }
+.live-view .hw-btn { min-height: 40px; }
+.live-head, .live-row, .live-grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.live-status { flex: 1 1 120px; color: var(--text-2); font-size: 13px; }
+.live-bpm { font: 700 18px var(--font-mono); color: #22D3EE; direction: ltr; }
+.live-lab { flex: 0 0 100%; font-size: 11px; font-weight: 800; color: var(--text-3); }
+.live-row { gap: 24px; }
+.live-pads, .live-moves, .live-mutes { display: grid; gap: 6px; direction: rtl; }
+.live-pads { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.live-moves { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.live-mutes { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.live-pads .live-lab, .live-moves .live-lab, .live-mutes .live-lab { grid-column: 1 / -1; }
+.live-view .live-pad { min-height: 64px; font-size: 22px; font-weight: 800; }
+.live-view .live-big { min-height: 56px; font-size: 15px; font-weight: 800; }
+.live-view .active, .live-view .lit, .live-view .held { background: #22D3EE; color: #04121a; }
+.live-view .queued { outline: 2px dashed #FFB020; }
+.live-mutes .hw-btn { font-size: 11px; overflow: hidden; white-space: nowrap; }
+.live-mutes .muted { opacity: .4; text-decoration: line-through; }
+.live-knobs { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 8px; direction: ltr; }
+.live-knobs .knob-ctrl { width: 76px; height: 76px; }
+.live-knobs .knob-well { width: 58px; height: 58px; }
+.live-knobs .knob-cap { width: 48px; height: 48px; }
+.live-rates { justify-content: center; direction: ltr; }
+.live-rates .live-lab { text-align: center; }
+@media (max-width: 900px) {
+  .live-pads { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .live-pads #liveBassMute { grid-column: 1 / -1; }
+  .live-moves, .live-mutes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .live-knobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); justify-items: center; }
+  .live-knobs .knob-ctrl { width: 62px; height: 62px; }
+  .live-knobs .knob-well { width: 46px; height: 46px; }
+  .live-knobs .knob-cap { width: 38px; height: 38px; }
+}
