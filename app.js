@@ -144,6 +144,9 @@ function ensureSlotDefaults(slot){
   };
   for (const k in defs) if (slot[k] === undefined) slot[k] = defs[k];
   delete slot.mac; delete slot.macros; // older per-pad macro amounts
+  const rename = {mode:{sample:'oneshot', pp:'pingpong'}, fltType:{lowpass:'lp12', highpass:'hp', bandpass:'bp', notch:'lp12'},
+    lfoTarget:{cut:'cutoff', vol:'level'}, modTarget:{cut:'cutoff', fm:'cutoff'}};
+  for (const k in rename) if (rename[k][slot[k]]) slot[k] = rename[k][slot[k]];
   if (slot.grainSize > 0 && slot.grainSize < 1) slot.grainSize = Math.round(slot.grainSize * 1000);
   slot.grainSize = clamp(+slot.grainSize || 80, 20, 300);
   slot.grainDensity = clamp(+slot.grainDensity || 0, 0, 1);
@@ -336,7 +339,7 @@ function applyParams(){
   const fx = SP_FX.effective(S.params);
   if (S.mxStage) S.mxStage.set(S.params, true);
   const safeRes = clamp(fx.resonance || 0, 0, 0.45);
-  const safeDrv = clamp(fx.drive || 0, 0, 1);
+  const safeDrv = clamp(fx.drive || 0, 0, 0.65);
   S.flt.frequency.setTargetAtTime(clamp(fx.cutoff, 140, 18500), now, 0.025);
   S.flt.Q.setTargetAtTime(0.707 + safeRes * 3.8, now, 0.025);
   S.drv.curve = makeDriveCurve(safeDrv);
@@ -756,16 +759,17 @@ async function loadGenre(key){
   if (!S.on) await powerOn();
   pushUndo();
   S.curGenre = key;
+  resetSound();
   const _gs = $('#genreSelect'); if (_gs && _gs.value !== key) _gs.value = key; S.bpm = g.bpm; S.swing = g.swing;
   Object.assign(S.params, g.fx);
   const p = S.patterns[S.pat];
   for(let r=0;r<16;r++){ p.steps[r].fill(false); p.vel[r].fill(0.9); p.prob[r].fill(1); p.rat[r].fill(1); }
-  for(const pi in g.pat) g.pat[pi].forEach(st=>{ p.steps[+pi][st]=true; p.vel[+pi][st]=st%4===0?1:0.78+Math.random()*0.18; });
+  for(const pi in g.pat) g.pat[pi].forEach(st=>{ p.steps[+pi][st]=true; p.vel[+pi][st]=st%4===0?1:0.86; });
   if (g.rat) for(const pi in g.rat) for(const st in g.rat[pi]) p.rat[+pi][+st]=g.rat[pi][st];
   if (g.prob) for(const pi in g.prob) for(const st in g.prob[pi]) p.prob[+pi][+st]=g.prob[pi][st];
   $('#tipBox').innerHTML = g.tip;
   $('#dspVibe').textContent = g.name;
-  refreshAll(); applyParams();
+  refreshAll(); applyParams(); saveState();
   if (!S.playing) startSeq();
   toast('Loaded ' + g.name + ' (' + g.bpm + ' BPM)');
 }
@@ -1068,7 +1072,7 @@ function refreshSteps(){
 }
 function setSegActive(segId, val){
   const el = $(segId); if (!el) return;
-  el.querySelectorAll('.seg button').forEach(b => b.classList.toggle('active', b.dataset.v === val));
+  el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === val));
 }
 function drawEnvViz(s){
   const line = $('#envLine'), fill = $('#envFill');
@@ -1371,13 +1375,13 @@ function wire(){
   });
   $('#djXfade').addEventListener('input', e=>{
     const v=+e.target.value;$('#xfadeV').textContent=Math.round(v*100)+'%';
-    if(S.padBus)S.padBus.gain.value=Math.cos(v*Math.PI*0.5)*0.9;
+    if(S.padBus)S.padBus.gain.value=Math.cos(v*Math.PI*0.5)*0.62;
     if(S.djGain)S.djGain.gain.value=Math.sin(v*Math.PI*0.5)*0.9;
   });
   $('#padFileIn').addEventListener('change', async e=>{
     if(!S.on)await powerOn(); const f=e.target.files[0]; if(!f)return;
     const b=await S.ctx.decodeAudioData(await f.arrayBuffer()), c=b.getChannelData(0), d=new Float32Array(c.length); d.set(c);
-    S.slots[S.sel]=ensureSlotDefaults({name:f.name.slice(0,10).toUpperCase(),data:d,rate:b.sampleRate,start:0,end:d.length,vol:1,pitch:1,cutoff:18000,dec:2.5,choke:0,mute:false,buf:null});
+    S.slots[S.sel]=ensureSlotDefaults({name:f.name.slice(0,10).toUpperCase(),data:d,rate:b.sampleRate,start:0,end:d.length,vol:1,pitch:1,cutoff:18000,dec:2.5,choke:0,mute:false,buf:null,user:true});
     refreshAll(); toast('Loaded sample onto Pad '+(S.sel+1)); e.target.value='';
   });
   $('#revBtn').addEventListener('click', ()=>{const s=S.slots[S.sel];if(!s)return;s.data.reverse();s.buf=null;s.bufPP=null;S.waveDirty=true;toast('Reversed Pad '+(S.sel+1));});
@@ -1414,12 +1418,18 @@ function wire(){
   // Helper for segmented LED selectors
   const bindSeg = (segId, key, onAfter) => {
     const wrap = $(segId); if (!wrap) return;
-    wrap.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+    wrap.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
       const s = ensureSlotDefaults(S.slots[S.sel]); if (!s) return;
+      pushUndo();
+      if (key === 'mode') {
+        if (b.dataset.v === 'grain') s.grainDensity = Math.max(s.grainDensity, 0.6);
+        else if (s.mode === 'grain') s.grainDensity = 0;
+        s.bufPP = null;
+      }
       s[key] = b.dataset.v;
-      if (key === 'mode') s.bufPP = null;
       refreshEdit();
       if (onAfter) onAfter(s);
+      saveState(); syncActiveVoices(S.sel); if (!S.playing) trigger(S.sel, 0.95);
     }));
   };
   bindSeg('#pModeSeg', 'mode');
@@ -1724,11 +1734,11 @@ function wire(){
 /* ====== UX PACK: PRESETS, AUTO-SAVE, UNDO, COPY/PASTE, HOLD PREVIEW, TAB RANDOMIZE ====== */
 const PAD_PRESETS = {
   init:         {mode:'oneshot',startNorm:0,endNorm:1,pitchSt:0,fineCt:0,pan:0,oscWave:'off',oscPitch:0,oscMix:0,fmIdx:0,fmRatio:2,grainSize:80,grainDensity:0,grainSpray:0.18,fltType:'lp12',cutoff:18000,reso:0,drive:0,envA:0.005,envD:0.22,envS:0.85,envR:0.45,modA:0.005,modD:0.24,modAmt:0,modTarget:'cutoff',lfoWave:'sine',lfoRate:'1/4',lfoAmt:0,lfoTarget:'cutoff',bitcrush:0,delaySend:0,reverbSend:0},
-  lofi_vox:     {mode:'oneshot',pitchSt:-2,fineCt:8,oscWave:'off',oscMix:0,grainDensity:0.28,grainSize:110,grainSpray:0.42,fltType:'bp',cutoff:1850,reso:0.26,drive:0.32,envA:0.025,envD:0.32,envS:0.75,envR:0.7,lfoWave:'triangle',lfoRate:'1/2',lfoAmt:0.22,lfoTarget:'pitch',bitcrush:0.44,delaySend:0.42,reverbSend:0.65},
-  acid_bass:    {mode:'oneshot',pitchSt:-5,oscWave:'sawtooth',oscPitch:-12,oscMix:0.68,fmIdx:0.18,fmRatio:2,grainDensity:0,fltType:'lp24',cutoff:580,reso:0.72,drive:0.64,envA:0.004,envD:0.26,envS:0.38,envR:0.22,modA:0.004,modD:0.22,modAmt:0.82,modTarget:'cutoff',lfoAmt:0.18,lfoRate:'1/8',lfoTarget:'cutoff',bitcrush:0.12,delaySend:0.2,reverbSend:0.14},
-  ambient_cloud:{mode:'pingpong',pitchSt:0,oscWave:'sine',oscPitch:12,oscMix:0.35,fmIdx:0.12,fmRatio:3,grainDensity:0.78,grainSize:210,grainSpray:0.8,fltType:'lp12',cutoff:3200,reso:0.16,drive:0.05,envA:0.32,envD:0.65,envS:0.88,envR:1.6,lfoWave:'sine',lfoRate:'1/1',lfoAmt:0.35,lfoTarget:'pan',bitcrush:0,delaySend:0.68,reverbSend:0.92},
-  crispy_snare: {mode:'oneshot',pitchSt:2,oscWave:'off',oscMix:0,grainDensity:0,fltType:'hp',cutoff:420,reso:0.22,drive:0.48,envA:0.002,envD:0.14,envS:0.12,envR:0.18,modAmt:0.2,modTarget:'pitch',modD:0.08,bitcrush:0.38,delaySend:0.15,reverbSend:0.32},
-  fm_glass:     {mode:'oneshot',pitchSt:5,oscWave:'sine',oscPitch:12,oscMix:0.72,fmIdx:0.76,fmRatio:3.5,grainDensity:0.22,grainSize:75,grainSpray:0.35,fltType:'lp12',cutoff:9200,reso:0.18,drive:0.08,envA:0.006,envD:0.48,envS:0.42,envR:1.1,lfoWave:'sine',lfoRate:'1/4T',lfoAmt:0.26,lfoTarget:'cutoff',bitcrush:0,delaySend:0.55,reverbSend:0.72}
+  tapeVox:     {mode:'oneshot',pitchSt:-2,fineCt:8,oscWave:'off',oscMix:0,grainDensity:0.28,grainSize:110,grainSpray:0.42,fltType:'bp',cutoff:1850,reso:0.26,drive:0.32,envA:0.025,envD:0.32,envS:0.75,envR:0.7,lfoWave:'triangle',lfoRate:'1/2',lfoAmt:0.22,lfoTarget:'pitch',bitcrush:0.44,delaySend:0.42,reverbSend:0.65},
+  acidStab:    {mode:'oneshot',pitchSt:-5,oscWave:'sawtooth',oscPitch:-12,oscMix:0.68,fmIdx:0.18,fmRatio:2,grainDensity:0,fltType:'lp24',cutoff:580,reso:0.72,drive:0.64,envA:0.004,envD:0.26,envS:0.38,envR:0.22,modA:0.004,modD:0.22,modAmt:0.82,modTarget:'cutoff',lfoAmt:0.18,lfoRate:'1/8',lfoTarget:'cutoff',bitcrush:0.12,delaySend:0.2,reverbSend:0.14},
+  grainCloud:{mode:'pingpong',pitchSt:0,oscWave:'sine',oscPitch:12,oscMix:0.35,fmIdx:0.12,fmRatio:3,grainDensity:0.78,grainSize:210,grainSpray:0.8,fltType:'lp12',cutoff:3200,reso:0.16,drive:0.05,envA:0.32,envD:0.65,envS:0.88,envR:1.6,lfoWave:'sine',lfoRate:'1/1',lfoAmt:0.35,lfoTarget:'pan',bitcrush:0,delaySend:0.68,reverbSend:0.92},
+  punch808:     {mode:'oneshot',pitchSt:-3,fltType:'lp24',cutoff:5200,reso:0.12,drive:0.28,envA:0.002,envD:0.34,envS:0.2,envR:0.3,modAmt:0.3,modTarget:'pitch',modD:0.09},
+  fmBell:     {mode:'oneshot',pitchSt:5,oscWave:'sine',oscPitch:12,oscMix:0.72,fmIdx:0.76,fmRatio:3.5,grainDensity:0.22,grainSize:75,grainSpray:0.35,fltType:'lp12',cutoff:9200,reso:0.18,drive:0.08,envA:0.006,envD:0.48,envS:0.42,envR:1.1,lfoWave:'sine',lfoRate:'1/4T',lfoAmt:0.26,lfoTarget:'cutoff',bitcrush:0,delaySend:0.55,reverbSend:0.72}
 };
 const SLIDER_DEFAULTS = {
   pStart:0, pEnd:1, pPitchSt:0, pFine:0, pVol:1, pPan:0,
@@ -1750,7 +1760,7 @@ function saveState(){
         const {data, buf, bufPP, bufRev, ...rest} = s;
         return rest;
       });
-      localStorage.setItem(SAVE_KEY, JSON.stringify({bpm:S.bpm, swing:S.swing, params:S.params, patterns:S.patterns, padParams, bass:S.bass}));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({bpm:S.bpm, swing:S.swing, params:S.params, patterns:S.patterns, padParams, bass:S.bass, genre:S.curGenre}));
     } catch(e){}
   }, 350);
 }
@@ -1762,6 +1772,7 @@ function loadState(){
     if (typeof st.swing === 'number') S.swing = clamp(st.swing, 0, 0.55);
     if (st.params) Object.assign(S.params, st.params);
     if (st.bass) S.bass = SP_BASS.normalize(st.bass);
+    if (GENRES[st.genre]) S.curGenre = st.genre;
     if (Array.isArray(st.patterns) && st.patterns.length === 4) S.patterns = st.patterns;
     if (Array.isArray(st.padParams)) {
       st.padParams.forEach((pp, i) => {
@@ -1801,9 +1812,10 @@ function popUndo(){
 function wireUxPack(){
   // Pad Presets
   $('#padPresetSel').addEventListener('change', e => {
-    const key = e.target.value, pr = PAD_PRESETS[key]; if (!pr) return;
+    const key = e.target.value, pr = key === 'factory' ? {} : PAD_PRESETS[key]; if (!pr) return;
     pushUndo();
-    const s = ensureSlotDefaults(S.slots[S.sel]); if (!s) return;
+    resetPad(S.sel); // the same preset always gives the same sound
+    const s = S.slots[S.sel];
     Object.assign(s, pr); s.bufPP = null;
     updatePitchFromStFine(s); updateStartEndFromNorm(s);
     refreshEdit(); syncActiveVoices(S.sel); saveState();
@@ -1898,6 +1910,48 @@ buildUI();
 wire();
 wireUxPack();
 S.slots = buildKit(44100); // Show rich pad names immediately even before PWR!
+const FACTORY = {
+  params: JSON.stringify(S.params),
+  pads: S.slots.map(slot => {
+    ensureSlotDefaults(slot); updatePitchFromStFine(slot); updateStartEndFromNorm(slot);
+    const {data, buf, bufPP, bufRev, ...rest} = slot;
+    return {state: JSON.stringify(rest), data: data.slice()};
+  })
+};
+function resetPad(i){
+  const slot = S.slots[i], f = FACTORY.pads[i];
+  if (!slot || !f) return;
+  if (slot.user) { // keep the loaded sample, reset its settings
+    Object.assign(slot, PAD_PRESETS.init, {vol:1, choke:0, mute:false});
+  } else {
+    S.slots[i] = Object.assign(JSON.parse(f.state), {data: f.data.slice(), buf: null, bufPP: null, bufRev: null});
+  }
+  updatePitchFromStFine(S.slots[i]); updateStartEndFromNorm(S.slots[i]);
+  if (S.abStore) S.abStore[i] = {mode:'A', A:null, B:null};
+}
+function stopAllVoices(){
+  if (!S.ctx) return;
+  const now = S.ctx.currentTime;
+  Object.values(S.activeVoices).flat().forEach(v => { try { v.g.gain.cancelScheduledValues(now); v.g.gain.setTargetAtTime(0, now, 0.01); v.src.stop(now + 0.08); if (v.osc) v.osc.stop(now + 0.08); } catch(e){} });
+  S.activeVoices = {}; S.chokeMap = {};
+  bassStop();
+}
+// Every sound setting back to the clean sound of the current style. Patterns are kept.
+function resetSound(){
+  clearInterval(S.holdAud.timer); S.holdAud.on = false; S.hold = false;
+  $('#holdAudBtn').classList.remove('lit-hold');
+  for (let i = 0; i < 16; i++) resetPad(i);
+  delete S.params.mx;
+  Object.assign(S.params, JSON.parse(FACTORY.params));
+  if (GENRES[S.curGenre]) Object.assign(S.params, GENRES[S.curGenre].fx);
+  const d = SP_BASS.defaults();
+  for (const k of ['level','cutoff','reso','env','drive','wave']) S.bass[k] = d[k];
+  $('#fxFltType').value = 'lowpass'; if (S.flt) S.flt.type = 'lowpass';
+  $('#djXfade').value = 0; $('#xfadeV').textContent = '0%';
+  if (S.padBus) S.padBus.gain.value = 0.62;
+  if (S.djGain) S.djGain.gain.value = 0.35;
+  bassUpdate(); refreshAll(); applyParams(); syncVisualControls(); SP_BASS_UI.render(); uiTransport();
+}
 loadState();
 
 // First run only: seed pattern A so Play is audible. A saved state is never touched.
@@ -1935,7 +1989,7 @@ function restoreFullState(raw) {
   const snap = JSON.parse(raw);
   if (snap.bpm) S.bpm = clamp(+snap.bpm, 40, 200);
   if (typeof snap.swing === 'number') S.swing = clamp(snap.swing, 0, 0.55);
-  if (snap.params) Object.assign(S.params, snap.params);
+  if (snap.params) { delete S.params.mx; Object.assign(S.params, snap.params); }
   if (snap.bass) { S.bass = SP_BASS.normalize(snap.bass); SP_BASS_UI.render(); bassUpdate(); }
   if (snap.patterns) S.patterns = snap.patterns;
   if (snap.padParams) snap.padParams.forEach((pp, i) => {
@@ -2016,6 +2070,7 @@ async function restoreUserSamplesFromIDB() {
       req.onsuccess = () => {
         const rec = req.result;
         if (rec && rec.data && S.slots[i]) {
+          S.slots[i].user = true;
           S.slots[i].name = rec.name;
           S.slots[i].rate = rec.rate;
           S.slots[i].data = new Float32Array(rec.data);
@@ -2040,7 +2095,7 @@ async function loadFileOntoPad(padIdx, file) {
     S.slots[padIdx] = ensureSlotDefaults({
       name: file.name.replace(/\.[^.]+$/, '').slice(0, 10).toUpperCase(),
       data: d, rate: buf.sampleRate, start: 0, end: d.length,
-      vol: 1, pitch: 1, cutoff: 18000, dec: 2.5, choke: 0, mute: false, buf: null
+      vol: 1, pitch: 1, cutoff: 18000, dec: 2.5, choke: 0, mute: false, buf: null, user: true
     });
     saveUserSampleToIDB(padIdx, S.slots[padIdx]);
     S.sel = padIdx;
@@ -2067,10 +2122,14 @@ function runSmartDiceForSection(section) {
 
 function wireV2Upgrades() {
   // Capture pristine factory pad defaults
-  S.origPads = S.slots.map(clonePadSnap);
+  S.origPads = FACTORY.pads.map(f => JSON.parse(f.state));
   updateRoleBadge();
 
   $('#v2UndoBtn')?.addEventListener('click', popUndo);
+  $('#resetSoundBtn').addEventListener('click', () => {
+    pushUndo(); stopAllVoices(); resetSound(); saveState();
+    toast('صدا به حالت تمیز برگشت؛ الگوها دست نخوردند');
+  });
   $('#v2RedoBtn')?.addEventListener('click', popRedo);
   window.addEventListener('keydown', e => {
     if (['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName||'')) return;
@@ -2123,12 +2182,8 @@ function wireV2Upgrades() {
   });
 
   $('#v2OrigBtn')?.addEventListener('click', () => {
-    if (!S.origPads || !S.origPads[S.sel]) return;
     pushUndo();
-    Object.assign(S.slots[S.sel], JSON.parse(JSON.stringify(S.origPads[S.sel])));
-    S.slots[S.sel].bufPP = null;
-    updatePitchFromStFine(S.slots[S.sel]);
-    updateStartEndFromNorm(S.slots[S.sel]);
+    resetPad(S.sel);
     refreshEdit(); syncActiveVoices(S.sel); saveState(); trigger(S.sel, 0.9);
     toast('صدای اصلی پد ' + (S.sel + 1) + ' بازیابی شد');
   });

@@ -9,7 +9,7 @@ window.SP_FX = (() => {
     const m = macros(p), d = c01(p.drive);
     return Object.assign({}, p, {
       cutoff: p.cutoff * Math.pow(Math.max(1, 18500 / p.cutoff), m.bright),
-      drive: c01(d + d * d),
+      drive: Math.min(0.65, d),
       reverb: c01((p.reverb + (1 - p.reverb) * 0.85 * m.space) * (1 - 0.9 * m.short * (1 - m.space))),
       delayMix: c01((p.delayMix + 0.4 * m.space) * (1 - 0.9 * m.short * (1 - m.space))),
       delayFb: c01(p.delayFb + 0.2 * m.space)

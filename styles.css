@@ -883,3 +883,15 @@ html, body {
   .bass-row.flag .bass-cell { height: 28px; }
   .bass-row.flag:nth-last-child(2) { bottom: 30px; }
 }
+
+.bass-views .lane-btn { min-height: 30px; padding: 4px 12px; font-size: 13px; }
+.bass-views .bass-tab { border-color: #22D3EE; color: #7ff0ff; font-weight: 800; }
+.bass-views .bass-tab.active { background: #22D3EE; color: #04121a; }
+.ctl-grid input[type="range"], #djXfade, #swingRange, #tempoFader { direction: ltr; }
+.reset-sound { border-color: #FFB020 !important; color: #FFD27a !important; font-weight: 800; white-space: nowrap; }
+.bass-views .lane-btn { font-family: inherit; letter-spacing: 0; white-space: nowrap; }
+@media (max-width: 900px) {
+  .reset-sound { padding-inline: 6px !important; font-size: 12px; }
+  .rs-long { display: none; }
+  .tb-genre { min-width: 118px; flex: 1 1 118px; }
+}

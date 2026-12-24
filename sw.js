@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = 'sp-chroma-djs-v5.0.0';
+const CACHE_NAME = 'sp-chroma-djs-v5.1.0';
 const ASSETS = [
   './',
   './index.html',

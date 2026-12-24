@@ -7,7 +7,7 @@
 
   const views = el('div', 'bass-views');
   const drumBtn = button('lane-btn active', 'درام', () => show(false));
-  const bassBtn = button('lane-btn', 'بیس', () => show(true));
+  const bassBtn = button('lane-btn bass-tab', '🎸 بیس‌لاین', () => show(true));
   views.append(drumBtn, bassBtn);
   panel.querySelector('.seq-header').prepend(views);
 

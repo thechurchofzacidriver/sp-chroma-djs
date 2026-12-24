@@ -52,6 +52,7 @@
     </div>
 
     <div class="tb-actions">
+      <button id="resetSoundBtn" class="hw-btn reset-sound" type="button" title="قطع صداهای مانده و برگشت همه‌ی تنظیم‌های صدا به حالت تمیز">⟲ <span class="rs-long">صدای </span>تمیز</button>
       <button id="v2UndoBtn" class="hw-btn" type="button" title="برگشت به تغییر قبلی (Ctrl+Z)">↶ برگشت</button>
       <button id="v2RedoBtn" class="hw-btn" type="button" title="بازآوری تغییر (Ctrl+Y)">↷ بازآوری</button>
       <div class="tb-meter" title="سطح صدای خروجی با محافظ -1 dBFS">
@@ -191,6 +192,7 @@
             <button id="revBtn" class="sm-btn" type="button" title="پخش برعکس">↺ برعکس</button>
             <select id="padPresetSel" class="mini-sel" aria-label="پریست آماده پد">
               <option value="">پریست پد...</option>
+              <option value="factory">پیش‌فرض کارخانه</option>
               <option value="punch808">کیک 808 کوبنده</option>
               <option value="tapeVox">وکال تیپ</option>
               <option value="fmBell">زنگ FM</option>
@@ -231,10 +233,10 @@
             <div class="sub-head">
               <span id="pModeBadge" class="badge">SAMPLE</span>
               <div class="seg" id="pModeSeg">
-                <button data-v="sample" class="on" type="button">SMPL</button>
+                <button data-v="oneshot" class="on" type="button">SMPL</button>
                 <button data-v="grain" type="button">GRAIN</button>
                 <button data-v="loop" type="button">LOOP</button>
-                <button data-v="pp" type="button">P-P</button>
+                <button data-v="pingpong" type="button">P-P</button>
               </div>
               <button id="rndSampleBtn" class="mini-dice" type="button" title="تاس سمپل">🎲</button>
             </div>
@@ -278,10 +280,10 @@
           <div class="hyb-sub" id="soundPaneFilter" data-sub="filter" role="tabpanel" aria-labelledby="soundTabFilter">
             <div class="sub-head">
               <div class="seg" id="pFltTypeSeg">
-                <button data-v="lowpass" class="on" type="button">LPF</button>
-                <button data-v="highpass" type="button">HPF</button>
-                <button data-v="bandpass" type="button">BPF</button>
-                <button data-v="notch" type="button">NOT</button>
+                <button data-v="lp12" class="on" type="button">LP12</button>
+                <button data-v="lp24" type="button">LP24</button>
+                <button data-v="hp" type="button">HPF</button>
+                <button data-v="bp" type="button">BPF</button>
               </div>
               <button id="rndFltBtn" class="mini-dice" type="button" title="تاس فیلتر">🎲</button>
             </div>
@@ -316,19 +318,19 @@
                 <select id="pLfoRate">
                   <option value="1/1">1/1</option><option value="1/2">1/2</option>
                   <option value="1/4" selected>1/4</option><option value="1/8">1/8</option>
-                  <option value="1/16">1/16</option><option value="1/8T">1/8T</option>
+                  <option value="1/16">1/16</option><option value="1/4T">1/4T</option><option value="1/8T">1/8T</option>
                 </select>
               </label>
               <label>هدف LFO
                 <select id="pLfoTarget">
-                  <option value="cut" selected>فیلتر</option><option value="pitch">پیچ</option>
-                  <option value="vol">ولوم</option><option value="pan">پن</option>
+                  <option value="cutoff" selected>فیلتر</option><option value="pitch">پیچ</option>
+                  <option value="level">ولوم</option><option value="pan">پن</option>
                 </select>
               </label>
               <label>عمق LFO <b id="pLfoAmtV">0%</b><input id="pLfoAmt" type="range" min="0" max="1" step="0.01" value="0"></label>
               <label>هدف Mod
                 <select id="pModTarget">
-                  <option value="pitch" selected>پیچ</option><option value="cut">فیلتر</option><option value="fm">FM</option>
+                  <option value="pitch">پیچ</option><option value="cutoff" selected>فیلتر</option>
                 </select>
               </label>
               <label>Mod A <b id="pModAV">1ms</b><input id="pModA" type="range" min="0.001" max="0.8" step="0.002" value="0.001"></label>

@@ -59,7 +59,7 @@ function createMasterChain(ctx, params, bpm, opts) {
   const phoneSpeaker = !!opts.phoneSpeaker;
   const fltType = opts.fltType || p.fltType || 'lowpass';
   const safeRes = clampVal(p.resonance || 0, 0, 0.45);
-  const safeDrv = clampVal(p.drive || 0, 0, 1);
+  const safeDrv = clampVal(p.drive || 0, 0, 0.65);
   const safeCut = clampVal(p.cutoff != null ? p.cutoff : 14000, 140, 18500);
   const safeBpm = clampVal(bpm || p.bpm || 118, 40, 200);
   const dlyTime = clampVal(60 / safeBpm * 0.75, 0.08, 1.8);

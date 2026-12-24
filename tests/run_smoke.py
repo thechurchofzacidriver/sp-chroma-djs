@@ -111,7 +111,7 @@ async def run():
                 await page.click("#onboardCloseBtn")
                 if viewport["width"] <= 900:
                     await page.click('#mobNav [data-mob="build"]')
-                await page.click('.bass-views button:nth-child(2)')
+                await page.click('.bass-views .bass-tab')
                 await page.click('.bass-chips button:nth-child(2)')
                 await page.click('.bass-cell[data-step="0"][data-degree="0"]')
                 note = await page.evaluate("() => S.bass.pat === 1 && S.bass.patterns[1][0].d === 0")
