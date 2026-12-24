@@ -1799,6 +1799,14 @@ wire();
 wireUxPack();
 S.slots = buildKit(44100); // Show rich pad names immediately even before PWR!
 loadState();
+
+// First run only: seed pattern A so Play is audible. A saved state is never touched.
+let hasSaved=false;
+try{ hasSaved=!!localStorage.getItem(SAVE_KEY); }catch(e){}
+if(!hasSaved){
+  const beat={0:[0,8,10], 1:[4,12], 3:[0,2,4,6,8,10,12,14]};
+  for(const pad in beat) beat[pad].forEach(i=>{S.patterns[0].steps[pad][i]=true;});
+}
 refreshAll();
 requestAnimationFrame(frame);
 
