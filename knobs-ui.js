@@ -24,6 +24,20 @@
     { inputId: 'fxRev', label: 'ریورب', col: '#A78BFA', def: 0.24, log: false, fmt: v => Math.round(v * 100) + '%' }
   ];
 
+  const macroDef = (key, label, col) => ({
+    key: 'mac-' + key, label, col, defNorm: 0,
+    getNorm: () => window.__spMacro ? window.__spMacro.get(key) : 0,
+    setNorm: n => window.__spMacro && window.__spMacro.set(key, n),
+    commit: () => window.__spMacro && window.__spMacro.commit(),
+    fmtNorm: n => Math.round(n * 100) + '%'
+  });
+  const MACRO_KNOB_DEFS = [
+    macroDef('bright', 'روشن‌تر', '#FFD166'),
+    macroDef('short',  'کوتاه‌تر', '#22D3EE'),
+    macroDef('space',  'فضادارتر', '#A78BFA'),
+    macroDef('gritty', 'خش‌دارتر', '#FF4D6D')
+  ];
+
   function toNorm(el, raw, isLog) {
     const mn = parseFloat(el.min), mx = parseFloat(el.max);
     const v = Math.max(mn, Math.min(mx, raw));
@@ -96,6 +110,7 @@
         el.dispatchEvent(new Event('input', { bubbles: true }));
       } else if (def.setNorm) {
         def.setNorm(clamped);
+        pending = true;
       }
       registry.forEach(r => { if (r.key === (def.inputId || def.key)) r.sync(); });
     };
@@ -105,6 +120,7 @@
     const commit = () => {
       clearTimeout(timer);
       if (pending && el) el.dispatchEvent(new Event('change', { bubbles: true }));
+      else if (pending && def.commit) def.commit();
       pending = false;
     };
     const commitSoon = () => { clearTimeout(timer); timer = setTimeout(commit, 350); };
@@ -188,6 +204,12 @@
     if (fxWrap && !fxWrap.dataset.mounted) {
       fxWrap.dataset.mounted = '1';
       FX_KNOB_DEFS.forEach(d => mountKnob(fxWrap, d));
+    }
+
+    const macroWrap = document.getElementById('macroKnobsRack');
+    if (macroWrap && !macroWrap.dataset.mounted) {
+      macroWrap.dataset.mounted = '1';
+      MACRO_KNOB_DEFS.forEach(d => mountKnob(macroWrap, d));
     }
 
     const mobMacroWrap = document.getElementById('mobMacroKnobs');

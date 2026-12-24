@@ -139,6 +139,7 @@ function ensureSlotDefaults(slot){
     modA:0.005, modD:0.24, modAmt:0, modTarget:'cutoff',
     lfoWave:'sine', lfoRate:'1/4', lfoAmt:0, lfoTarget:'cutoff',
     bitcrush:0, delaySend:0, reverbSend:0,
+    mac:null,
     bufRev:null
   };
   for (const k in defs) if (slot[k] === undefined) slot[k] = defs[k];
@@ -348,6 +349,31 @@ async function togglePower(){
 }
 
 /* ====== VOICES & TRIGGERS ====== */
+// Returns the slot as it should sound with its macro amounts; the slot itself is not modified.
+function macroView(slot){
+  const m = slot.mac;
+  if (!m || !(m.bright || m.short || m.space || m.gritty)) return slot;
+  const v = Object.create(slot);
+  const toward = (base, target, a) => base + Math.max(0, target - base) * a;
+  if (m.bright) {
+    v.cutoff = slot.cutoff * Math.pow(Math.max(1, 18500 / slot.cutoff), m.bright);
+    v.shelfDb = 12 * m.bright;
+  }
+  if (m.short) {
+    v.envD = slot.envD * (1 - 0.8 * m.short);
+    v.envS = slot.envS * (1 - 0.9 * m.short);
+    v.envR = slot.envR * (1 - 0.85 * m.short);
+  }
+  if (m.space) {
+    v.reverbSend = toward(slot.reverbSend || 0, 0.75, m.space);
+    v.delaySend = toward(slot.delaySend || 0, 0.6, m.space);
+  }
+  if (m.gritty) {
+    v.drive = toward(slot.drive || 0, 0.35, m.gritty);
+    v.bitcrush = toward(slot.bitcrush || 0, 0.55, m.gritty);
+  }
+  return v;
+}
 /* ====== PER-PAD VOICE CHAIN CLASS (Phase 2 DSP Core + Phase 3 Hybrid Engines) ====== */
 class PadVoiceChain {
   constructor(ctx, slot, t, vel, opts){
@@ -356,9 +382,11 @@ class PadVoiceChain {
     this.sliceIdx = (opts && typeof opts.sliceIdx === 'number') ? opts.sliceIdx : null;
   }
   play(bus, dlyBus, revBus, bpm){
-    const s = this.slot, t = this.t, ctx = this.ctx;
-    updatePitchFromStFine(s);
-    updateStartEndFromNorm(s);
+    const t = this.t, ctx = this.ctx;
+    updatePitchFromStFine(this.slot);
+    updateStartEndFromNorm(this.slot);
+    getBuf(this.slot);
+    const s = macroView(this.slot);
     const rate = clamp(s.pitch * Math.pow(2, this.semiOff / 12), 0.25, 4);
     let sNorm = s.startNorm, eNorm = s.endNorm;
     if (this.sliceIdx !== null) {
@@ -411,6 +439,13 @@ class PadVoiceChain {
       f2node.frequency.setValueAtTime(baseCut, t);
       f2node.Q.setValueAtTime(fltQ * 0.65, t);
       lastNode.connect(f2node); lastNode = f2node;
+    }
+
+    let shelf = null;
+    if (this.slot.mac && this.slot.mac.bright !== undefined) {
+      shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf';
+      shelf.frequency.value = 3500; shelf.gain.value = s.shelfDb || 0;
+      lastNode.connect(shelf); lastNode = shelf;
     }
 
     const amp = ctx.createGain();
@@ -551,7 +586,7 @@ class PadVoiceChain {
       lfo.start(t); lfo.stop(t + totalDur + 0.05);
     }
 
-    return {src, g:amp, smpGain, cr, dr, f1, f2node, pan:outNode.pan?outNode:null, ds, rs, osc, semiOff:this.semiOff, endTime:t+totalDur+0.08};
+    return {src, g:amp, smpGain, cr, dr, f1, f2node, pan:outNode.pan?outNode:null, ds, rs, osc, shelf, semiOff:this.semiOff, endTime:t+totalDur+0.08};
   }
 }
 
@@ -597,16 +632,18 @@ function trigger(pad, vel=1, when=null, opts=null){
 
 function syncActiveVoices(pad){
   if (!S.ctx || !S.on) return;
-  const s = ensureSlotDefaults(S.slots[pad]); if (!s) return;
+  const base = ensureSlotDefaults(S.slots[pad]); if (!base) return;
+  updatePitchFromStFine(base);
+  const s = macroView(base);
   const now = S.ctx.currentTime;
   const list = (S.activeVoices[pad] = (S.activeVoices[pad] || []).filter(v => v.endTime > now));
   const cut = clamp(s.cutoff, 80, 18500);
   const q = 0.707 + clamp(s.reso || 0, 0, 0.45) * (s.fltType === 'lp24' ? 2.2 : 3.8);
   const crushCurve = s.bitcrush > 0.02 ? makeCrushCurve(s.bitcrush) : null;
   const drvCurve = s.drive > 0.02 ? makeDriveCurve(Math.min(0.35, s.drive)) : null;
-  updatePitchFromStFine(s);
   list.forEach(v => {
     try {
+      if (v.shelf) v.shelf.gain.setTargetAtTime(s.shelfDb || 0, now, 0.02);
       if (v.f1) { v.f1.frequency.setTargetAtTime(cut, now, 0.02); v.f1.Q.setTargetAtTime(q, now, 0.02); }
       if (v.f2node) { v.f2node.frequency.setTargetAtTime(cut, now, 0.02); v.f2node.Q.setTargetAtTime(q * 0.65, now, 0.02); }
       if (v.cr) v.cr.curve = crushCurve;
@@ -2118,41 +2155,16 @@ function wireV2Upgrades() {
     });
   });
 
-  // 4 Quick Sound Macros: روشن‌تر، کوتاه‌تر، فضادارتر، خش‌دارتر
-  function applyMacro(kind) {
-    const s = ensureSlotDefaults(S.slots[S.sel]); if (!s) return;
-    const num = (v, d) => (typeof v === 'number' ? v : d);
-    const up = (k, step, max) => { s[k] = +Math.min(max, num(s[k], 0) + step).toFixed(2); };
-    const before = JSON.stringify([s.cutoff, s.envD, s.envS, s.envR, s.reverbSend, s.delaySend, s.drive, s.bitcrush]);
-    pushUndo();
-    let msg = '';
-    if (kind === 'bright') {
-      s.cutoff = clamp(Math.round(num(s.cutoff, 4000) * 1.45 + 600), 200, 18000);
-      msg = 'روشن‌تر شد';
-    } else if (kind === 'short') {
-      s.envD = +clamp(num(s.envD, 0.22) * 0.62, 0.02, 2).toFixed(2);
-      s.envS = +clamp(num(s.envS, 0.85) * 0.75, 0.05, 1).toFixed(2);
-      s.envR = +clamp(num(s.envR, 0.45) * 0.65, 0.02, 2.5).toFixed(2);
-      msg = 'کوتاه‌تر شد';
-    } else if (kind === 'space') {
-      up('reverbSend', 0.18, 0.75); up('delaySend', 0.10, 0.6);
-      msg = 'فضادارتر شد';
-    } else if (kind === 'gritty') {
-      up('drive', 0.15, 0.65); up('bitcrush', 0.10, 0.55);
-      msg = 'خش‌دارتر شد';
-    }
-    if (before === JSON.stringify([s.cutoff, s.envD, s.envS, s.envR, s.reverbSend, s.delaySend, s.drive, s.bitcrush])) {
-      S.undoStack.pop();
-      msg = 'این پد در این جهت به آخرین حد رسیده';
-    }
-    toast(msg);
-    refreshEdit(); syncActiveVoices(S.sel); saveState();
-    trigger(S.sel, 0.92);
-  }
-  $('#macroBright')?.addEventListener('click', () => applyMacro('bright'));
-  $('#macroShort')?.addEventListener('click', () => applyMacro('short'));
-  $('#macroSpace')?.addEventListener('click', () => applyMacro('space'));
-  $('#macroGritty')?.addEventListener('click', () => applyMacro('gritty'));
+  // 4 one-knob macros: a per-pad amount (0..1) layered over the base sound
+  window.__spMacro = {
+    get: k => { const sl = S.slots[S.sel]; return (sl && sl.mac && sl.mac[k]) || 0; },
+    set: (k, v) => {
+      const sl = ensureSlotDefaults(S.slots[S.sel]); if (!sl) return;
+      sl.mac = Object.assign({}, sl.mac, {[k]: +clamp(v, 0, 1).toFixed(3)});
+      syncActiveVoices(S.sel);
+    },
+    commit: () => { saveState(); trigger(S.sel, 0.92); }
+  };
 
   // Main Smart Dice button in Sound Panel
   $('#diceRollAllBtn')?.addEventListener('click', () => runSmartDiceForSection('all'));
