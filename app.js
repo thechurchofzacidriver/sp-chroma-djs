@@ -594,7 +594,7 @@ class PadVoiceChain {
       lfo.start(t); lfo.stop(t + totalDur + 0.05);
     }
 
-    return {src, g:amp, smpGain, cr, dr, f1, f2node, pan:outNode.pan?outNode:null, ds, rs, osc, shelf, semiOff:this.semiOff, endTime:t+totalDur+0.08};
+    return {src, g:amp, smpGain, cr, dr, f1, f2node, pan:outNode.pan?outNode:null, ds, rs, osc, semiOff:this.semiOff, endTime:t+totalDur+0.08};
   }
 }
 
@@ -651,7 +651,6 @@ function syncActiveVoices(pad){
   const drvCurve = s.drive > 0.02 ? makeDriveCurve(Math.min(0.35, s.drive)) : null;
   list.forEach(v => {
     try {
-      if (v.shelf) v.shelf.gain.setTargetAtTime(s.shelfDb || 0, now, 0.02);
       if (v.f1) { v.f1.frequency.setTargetAtTime(cut, now, 0.02); v.f1.Q.setTargetAtTime(q, now, 0.02); }
       if (v.f2node) { v.f2node.frequency.setTargetAtTime(cut, now, 0.02); v.f2node.Q.setTargetAtTime(q * 0.65, now, 0.02); }
       if (v.cr) v.cr.curve = crushCurve;

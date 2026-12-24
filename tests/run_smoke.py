@@ -78,6 +78,27 @@ async def run():
                 """)
                 if not lanes:
                     failures.append(f"{viewport}: lane buttons do not show the selected lane")
+                # The sequencer must actually play: no page errors and no runaway retriggering.
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                await page.evaluate("""
+                    () => {
+                        localStorage.clear();
+                        S.patterns[S.pat].steps.forEach(row => row.fill(false));
+                        S.patterns[S.pat].steps[0].forEach((_, i, row) => { row[i] = i % 4 === 0; });
+                        window.__starts = 0;
+                        const start = AudioBufferSourceNode.prototype.start;
+                        AudioBufferSourceNode.prototype.start = function (...args) {
+                            window.__starts++;
+                            return start.apply(this, args);
+                        };
+                        return startSeq();
+                    }
+                """)
+                await page.wait_for_timeout(2000)
+                starts = await page.evaluate("() => { stopSeq(); return window.__starts; }")
+                if errors or not 3 <= starts <= 8:
+                    failures.append(f"{viewport}: playback starts={starts} errors={errors[:1]}")
                 await context.close()
 
             await browser.close()
