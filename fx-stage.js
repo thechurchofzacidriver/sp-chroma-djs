@@ -2,7 +2,7 @@
 /* Master one-knob macros: they act on the whole mix, live and in the WAV export. */
 window.SP_FX = (() => {
   const c01 = v => Math.max(0, Math.min(1, +v || 0));
-  const macros = p => { const m = (p && p.mx) || {}; return {bright:c01(m.bright), short:c01(m.short), space:c01(m.space), gritty:c01(m.gritty)}; };
+  const macros = p => { const m = (p && p.mx) || {}; return {bright:c01(m.bright), short:c01(m.short), space:c01(m.space), gritty:c01(m.gritty), pump:c01(m.pump)}; };
 
   // Master-chain parameters with the macros applied. The stored params are not modified.
   function effective(p) {
@@ -45,5 +45,12 @@ window.SP_FX = (() => {
   }
   // The bass has little high end, so the master filter and "brighter" also move its own filter.
   const bassTone = p => Math.pow(2, 2.2 * macros(p).bright) * Math.pow(Math.min(1, p.cutoff / 6830), 0.6);
-  return {macros, effective, createStage, bassTone};
+  // Sidechain: the kick at time t pulls `gain` down, then it recovers over about three steps.
+  const PUMPED_PADS = new Set([7,8,9,10,12,13,14]); // sub 808, keys, strings, vocals, stab
+  function duck(gain, t, amount, bpm) {
+    if (!gain || !(amount > 0)) return;
+    gain.gain.setTargetAtTime(1 - 0.9 * c01(amount), t, 0.003);
+    gain.gain.setTargetAtTime(1, t + 0.012, 60 / bpm / 4);
+  }
+  return {macros, effective, createStage, bassTone, duck, PUMPED_PADS};
 })();

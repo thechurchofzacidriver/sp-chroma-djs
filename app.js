@@ -316,7 +316,10 @@ async function buildEngine(){
   S.mxStage = SP_FX.createStage(S.ctx);
   S.padBus.connect(S.mxStage.input); S.djGain.connect(S.mxStage.input);
   S.mxStage.output.connect(S.drv);
-  S.bassVoice = SP_BASS.createVoice(S.ctx, S.mxStage.input);
+  // Only these two buses are pumped by the kick; the drums never are.
+  S.duckPads = S.ctx.createGain(); S.duckPads.connect(S.padBus);
+  S.duckBass = S.ctx.createGain(); S.duckBass.connect(S.mxStage.input);
+  S.bassVoice = SP_BASS.createVoice(S.ctx, S.duckBass);
   S.bassVoice.update(S.bass, true);
   S.drv.connect(S.flt);
   S.flt.connect(S.spkHpf);
@@ -609,7 +612,11 @@ function trigger(pad, vel=1, when=null, opts=null){
     }
   }
   const voice = new PadVoiceChain(S.ctx, slot, t, vel, opts);
-  const handle = voice.play(S.padBus, S.sendDly || S.dly, S.sendRev || S.rev, S.bpm);
+  if (pad === 0 && !opts) {
+    const amount = SP_FX.macros(S.params).pump;
+    SP_FX.duck(S.duckPads, t, amount, S.bpm); SP_FX.duck(S.duckBass, t, amount, S.bpm);
+  }
+  const handle = voice.play(SP_FX.PUMPED_PADS.has(pad) ? S.duckPads : S.padBus, S.sendDly || S.dly, S.sendRev || S.rev, S.bpm);
   const nowC = S.ctx.currentTime;
   const list = (S.activeVoices[pad] = (S.activeVoices[pad] || []).filter(v => v.endTime > nowC));
   list.push(handle);
@@ -730,13 +737,14 @@ function schedTick(){
     const p = S.patterns[S.pat];
     const t = nextTime + swingOff(curStep, S.swing, S.bpm);
     for (let pad=0; pad<16; pad++) {
+      if (S.brk && (pad === 0 || pad === 7)) continue; // break: no kick, no sub
       if (p.steps[pad][curStep] && (p.prob[pad][curStep] >= 0.99 || Math.random() <= p.prob[pad][curStep])) {
         const rat = p.rat[pad][curStep] || 1, vel = p.vel[pad][curStep];
         for (let r=0; r<rat; r++) trigger(pad, vel * (r===0?1:0.78), t + r*(sd/rat));
       }
     }
     if (curStep === 0 && S.bassNext != null) { S.bass.pat = S.bassNext; S.bassNext = null; saveState(); setTimeout(SP_BASS_UI.render, Math.max(0, (t - S.ctx.currentTime) * 1000)); }
-    if (S.bassVoice) SP_BASS.playStep(S.bassVoice, S.bass, curStep, t, sd, SP_FX.macros(S.params).short);
+    if (S.bassVoice && !S.brk) SP_BASS.playStep(S.bassVoice, S.bass, curStep, t, sd, SP_FX.macros(S.params).short);
     drawQ.push({s:curStep, t});
     nextTime += sd; curStep = (curStep + 1) % 16;
     if (curStep === 0 && S.song) { S.pat = (S.pat + 1) % 4; setTimeout(refreshAll, 20); }
@@ -1569,11 +1577,14 @@ function wire(){
     const bus = offCtx.createGain(); bus.gain.value = 0.62;
     const stage = SP_FX.createStage(offCtx); stage.set(params, false);
     bus.connect(stage.input); stage.output.connect(chain.drv);
-    const bassVoice = SP_BASS.createVoice(offCtx, stage.input);
+    const duckPads = offCtx.createGain(); duckPads.connect(bus);
+    const duckBass = offCtx.createGain(); duckBass.connect(stage.input);
+    const pump = SP_FX.macros(params).pump;
+    const bassVoice = SP_BASS.createVoice(offCtx, duckBass);
     bassVoice.setTone(SP_FX.bassTone(params));
     bassVoice.update(S.bass, true);
     const bassCut = offCtx.createBiquadFilter(); bassCut.type = 'highpass'; bassCut.frequency.value = 110;
-    bassVoice.out.connect(bassCut); bassCut.connect(chain.sendRev);
+    duckBass.connect(bassCut); bassCut.connect(chain.sendRev);
     const p = S.patterns[S.pat];
     for (let b = 0; b < bars; b++) {
       for (let st = 0; st < 16; st++) {
@@ -1585,7 +1596,8 @@ function wire(){
             const rat = p.rat[pad][st] || 1, vel = p.vel[pad][st];
             for (let r = 0; r < rat; r++) {
               const v = new PadVoiceChain(offCtx, sl, t0 + r * (sd / rat), vel * (r===0?1:0.78), null);
-              v.play(bus, chain.sendDly, chain.sendRev, S.bpm);
+              if (pad === 0) { SP_FX.duck(duckPads, t0 + r * (sd / rat), pump, S.bpm); SP_FX.duck(duckBass, t0 + r * (sd / rat), pump, S.bpm); }
+              v.play(SP_FX.PUMPED_PADS.has(pad) ? duckPads : bus, chain.sendDly, chain.sendRev, S.bpm);
             }
           }
         }

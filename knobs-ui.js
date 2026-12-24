@@ -28,7 +28,8 @@
     { key: 'bright', controlId: 'macroBright', label: 'روشن‌تر', col: '#FFE082' },
     { key: 'short', controlId: 'macroShort', label: 'کوتاه‌تر', col: '#FF8A65' },
     { key: 'space', controlId: 'macroSpace', label: 'فضادارتر', col: '#80DEEA' },
-    { key: 'gritty', controlId: 'macroGritty', label: 'خش‌دارتر', col: '#CE93D8' }
+    { key: 'gritty', controlId: 'macroGritty', label: 'خش‌دارتر', col: '#CE93D8' },
+    { key: 'pump', controlId: 'macroPump', label: 'پمپ', col: '#96F0C8' }
   ].map(m => ({
     ...m,
     defNorm: 0,

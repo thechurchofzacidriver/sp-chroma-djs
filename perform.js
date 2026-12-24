@@ -60,8 +60,18 @@ window.SP_PERF = (() => {
     else { S.pat = i; S.patNext = null; }
     refreshAll();
   }
+  /* ---- break / drop: kick, sub and bass leave on a bar and come back on a bar ---- */
+  function toggleBreak() {
+    if (!S.playing) return toast('بریک هنگام پخش کار می‌کند');
+    const want = !(S.brkNext == null ? S.brk : S.brkNext);
+    S.brkNext = want === !!S.brk ? null : want;
+    paint();
+    if (S.brkNext != null) toast(want ? 'بریک از میزان بعد' : 'دراپ از میزان بعد');
+  }
+  const clearBreak = () => { S.brk = false; S.brkNext = null; };
   // Called by the scheduler right before the first step of a bar is scheduled.
   function barStart(t) {
+    if (S.brkNext != null) { S.brk = S.brkNext; S.brkNext = null; setTimeout(paint, laterAt(t)); }
     if (S.sceneNext) {
       const next = S.sceneNext; S.sceneNext = null;
       pushUndo(); applyData(next.data); setTimeout(applyScreen, laterAt(t));
@@ -70,6 +80,7 @@ window.SP_PERF = (() => {
     if (S.patNext != null) { S.pat = S.patNext; S.patNext = null; setTimeout(refreshAll, laterAt(t)); }
   }
   function stopped() {
+    clearBreak(); paint();
     if (S.sceneNext) { const next = S.sceneNext; S.sceneNext = null; applyData(next.data); applyScreen(); }
     if (S.bassPresetNext) { const key = S.bassPresetNext; S.bassPresetNext = null; SP_PRESETS.applyBassNow(key); }
     if (S.patNext != null) { S.pat = S.patNext; S.patNext = null; refreshAll(); }
@@ -88,7 +99,7 @@ window.SP_PERF = (() => {
     S.flt.connect(S.echoSend); S.echoSend.connect(S.echo); S.echo.connect(fb); fb.connect(S.echo); S.echo.connect(S.perfLp);
     // The bass gets its own share of the shared reverb, without the lowest octave.
     const cut = c.createBiquadFilter(); cut.type = 'highpass'; cut.frequency.value = 110;
-    S.bassVoice.out.connect(cut); cut.connect(S.rev);
+    S.duckBass.connect(cut); cut.connect(S.rev);
   }
   const ramp = (param, to, sec) => {
     const t = S.ctx.currentTime, from = Math.max(10, param.value);
@@ -163,7 +174,7 @@ window.SP_PERF = (() => {
   }
   document.addEventListener('pointerdown', e => {
     if (!learning) return;
-    const knob = e.target.closest('[data-midi]'), h = e.target.closest('.hold-btn'), b = e.target.closest('.scene-btn,#playBtn,#stopBtn');
+    const knob = e.target.closest('[data-midi]'), h = e.target.closest('.hold-btn'), b = e.target.closest('.scene-btn,#breakBtn,#playBtn,#stopBtn');
     target = knob ? 'knob|' + knob.dataset.midi : h ? 'hold|' + h.id.slice(5) : b ? 'click|' + b.id : target;
     if (target) toast('حالا ناب یا دکمه‌ی کنترلر را تکان دهید');
   }, true);
@@ -214,12 +225,21 @@ window.SP_PERF = (() => {
       b.classList.toggle('queued', !!S.sceneNext && i === S.sceneNext.index);
     });
     id('sceneSaveBtn').classList.toggle('lit', saving);
+    const brk = id('breakBtn');
+    brk.classList.toggle('lit', !!S.brk);
+    brk.classList.toggle('queued', S.brkNext != null);
+    brk.setAttribute('aria-pressed', !!S.brk);
+    brk.textContent = S.brk ? '⤓ دراپ' : '✂ بریک';
     id('lockBtn').classList.toggle('lit', locked);
     id('lockBtn').textContent = locked ? '🔒 قفل است' : '🔓 قفل اجرا';
   }
-  function reset() { releaseAll(); S.sceneNext = null; S.bassPresetNext = null; S.patNext = null; current = -1; paint(); }
+  function reset() { releaseAll(); S.sceneNext = null; S.bassPresetNext = null; S.patNext = null; clearBreak(); current = -1; paint(); }
   function wire() {
     document.querySelectorAll('.scene-btn').forEach((b, i) => b.addEventListener('click', () => scene(i)));
+    id('breakBtn').addEventListener('click', toggleBreak);
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Digit7' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.shiftKey && !['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) toggleBreak();
+    });
     id('sceneSaveBtn').addEventListener('click', () => { saving = !saving; paint(); if (saving) toast('یک شماره را بزنید تا حالت فعلی ذخیره شود'); });
     id('lockBtn').addEventListener('click', () => setLock(!locked));
     for (const kind of ['lpf', 'hpf', 'echo']) {

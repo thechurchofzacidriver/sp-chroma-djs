@@ -94,7 +94,7 @@
       const neutral = SP_FX.effective(test);
       for (const [kind, controlId, changed] of [
         ['bright', 'macroBright', ['cutoff']], ['short', 'macroShort', ['reverb','delayMix']],
-        ['space', 'macroSpace', ['reverb','delayMix','delayFb']], ['gritty', 'macroGritty', []]]) {
+        ['space', 'macroSpace', ['reverb','delayMix','delayFb']], ['gritty', 'macroGritty', []], ['pump', 'macroPump', []]]) {
         window.__spSetMacro(kind, 1);
         const fx = SP_FX.effective(state.params);
         window.dispatchEvent(new Event('sp-chroma-sync'));
@@ -117,9 +117,9 @@
         const rect = control.getBoundingClientRect();
         return [Math.round(rect.left), Math.round(rect.top)];
       });
-      assert(`${innerWidth <= 900 ? 'mobile' : 'desktop'} macro knobs are laid out 2x2`,
-        controls.length === 4 &&
-        new Set(positions.map(([left]) => left)).size === 2 &&
+      assert(`${innerWidth <= 900 ? 'mobile' : 'desktop'} macro knobs are laid out 3+2`,
+        controls.length === 5 &&
+        new Set(positions.map(([left]) => left)).size === 3 &&
         new Set(positions.map(([, top]) => top)).size === 2);
     } finally {
       Object.assign(state.slots[selected], previousSlot);

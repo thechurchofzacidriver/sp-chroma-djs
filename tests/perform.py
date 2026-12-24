@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lock, scenes, bar-quantized changes, hold FX (bass included), MIDI learn, recording, tap tempo."""
+"""Lock, scenes, sidechain, break/drop, bar-quantized changes, hold FX (bass included), MIDI learn, recording, tap tempo."""
 import asyncio, functools, sys, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -162,6 +162,68 @@ async def run():
 
             await page.reload(wait_until="networkidle")
             check(await js("document.querySelectorAll('.scene-btn.filled').length === 4"), "scenes survive reload")
+            await page.click("#playBtn"); await page.wait_for_timeout(300); await page.click("#stopBtn")
+            # Sidechain: the kick ducks bass and melodic pads only, live and in the WAV render.
+            pump = await js("""async () => {
+                localStorage.removeItem('sp_chroma_scenes_v1'); resetSound();
+                S.bpm = 120; S.swing = 0; S.pat = 0; S.bass = SP_BASS.defaults();
+                const only = (...pads) => { S.patterns[0] = makePat(); pads.forEach(p => [0,4,8,12].forEach(i => S.patterns[0].steps[p][i] = true)); };
+                const render = async () => (await renderCurrentLoopOffline({bars:1})).rendered.getChannelData(0).slice();
+                const rms = (d, a, b) => { let s = 0; for (let i = a * 44100 | 0; i < b * 44100; i++) s += d[i] * d[i]; return Math.sqrt(s / ((b - a) * 44100)); };
+                const set = v => window.__spSetMacro('pump', v);
+                S.slots[0].vol = 0;  // a silent kick still keys the sidechain
+                only(0); set(0); const flat = await render(); set(1); const ducked = await render();
+                const out = {bass: rms(ducked, .02, .1) / rms(flat, .02, .1)};
+                S.slots[0].mute = true; const muted = await render(); set(0); out.muted = rms(muted, .02, .1) / rms(await render(), .02, .1); S.slots[0].mute = false;
+                S.bass.on = false;
+                for (const [name, pad] of [['hat', 3], ['keys', 8]]) {
+                    only(pad); S.patterns[0].steps[0][0] = true; set(0); const a = await render(); set(1); const b = await render();
+                    out[name] = rms(b, .02, .1) / rms(a, .02, .1);
+                }
+                set(0); resetPad(0); S.bass.on = true; return out;
+            }""")
+            check(pump["bass"] < 0.45 and pump["keys"] < 0.45 and 0.9 < pump["hat"] < 1.1 and 0.99 < pump["muted"] < 1.01, f"sidechain render {pump}")
+            live = await js("""async () => {
+                S.patterns[0] = makePat(); [0,4,8,12].forEach(i => S.patterns[0].steps[0][i] = true);
+                const low = async () => { let m = 1; for (let n = 0; n < 80; n++) { await new Promise(r => setTimeout(r, 10)); m = Math.min(m, S.duckBass.gain.value); } return m; };
+                startSeq(); const off = await low(); window.__spSetMacro('pump', 1); const on = await low(); stopSeq();
+                await new Promise(r => setTimeout(r, 1200)); const rest = S.duckBass.gain.value; window.__spSetMacro('pump', 0);
+                return {off, on, rest};
+            }""")
+            check(live["off"] > 0.999 and live["on"] < 0.5 and live["rest"] > 0.95, f"sidechain live {live}")
+
+            # Break / drop: kick, sub and bass leave on a bar and return on a bar; the rest keeps playing.
+            await js("""() => { S.patterns[0] = makePat(); for (const p of [0,3,7]) [0,4,8,12].forEach(i => S.patterns[0].steps[p][i] = true);
+                window.__hits = []; const real = trigger; window.trigger = (pad, ...a) => { __hits.push(pad); return real(pad, ...a); };
+                window.__notes = 0; const note = S.bassVoice.note; S.bassVoice.note = (...a) => { __notes++; return note(...a); }; }""")
+            brk = lambda: js("[!!S.brk, S.brkNext, document.querySelector('#breakBtn').textContent]")
+            await page.click("#breakBtn")
+            check((await brk())[:2] == [False, None], "break ignored while stopped")
+            await page.click("#playBtn"); await page.wait_for_timeout(400); await page.click("#breakBtn")
+            check((await brk())[:2] == [False, True], "break waits for the bar")
+            await page.click("#breakBtn")
+            check((await brk())[:2] == [False, None], "second press cancels a queued break")
+            await page.click("#lockBtn"); await page.click("#breakBtn")
+            await page.wait_for_function("S.brk && S.brkNext == null", timeout=4000)
+            await js("__hits = []; __notes = 0"); await page.wait_for_timeout(1600)
+            check(await js("__hits.includes(3) && !__hits.includes(0) && !__hits.includes(7) && __notes === 0"), "break keeps hats only")
+            await page.wait_for_timeout(100)
+            check((await brk())[2] == "⤓ دراپ", "button offers the drop")
+            await page.keyboard.press("7"); await page.wait_for_function("!S.brk && S.brkNext == null", timeout=4000)
+            await js("__hits = []; __notes = 0"); await page.wait_for_timeout(1600)
+            check(await js("__hits.includes(0) && __hits.includes(7) && __notes > 0"), "drop brings kick and bass back")
+            await page.click("#lockBtn"); await page.click("#breakBtn")
+            await page.wait_for_function("S.brk", timeout=4000); await page.click("#stopBtn")
+            check((await brk()) == [False, None, "✂ بریک"], "stop clears the break")
+
+            # The pump amount is part of scenes and of the saved state.
+            await page.click("#sceneSaveBtn"); await page.click("#scene1")
+            await js("window.__spSetMacro('pump', 0.6); saveState()")
+            await page.click("#sceneSaveBtn"); await page.click("#scene2"); await page.wait_for_timeout(450)
+            await page.reload(wait_until="networkidle")
+            check(await js("window.__spGetMacro('pump') === 0.6"), "pump survives reload")
+            await page.click("#scene1"); off = await js("window.__spGetMacro('pump')")
+            await page.click("#scene2"); check(off == 0 and await js("window.__spGetMacro('pump') === 0.6"), "pump is stored per scene")
             await page.screenshot(path=f"/home/claude/t/perf-{width}.png")
             print(f"{width}x{height}: failures={fails} errors={errors[:3]}")
             if fails or errors: bad.append(width)

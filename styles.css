@@ -615,7 +615,7 @@ html, body {
 }
 
 .macro-knobs-rack {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
   padding: 6px 4px; background: var(--bg-panel-deep); border: 1px solid var(--panel-border);
   border-radius: 10px; flex: 0 0 auto; direction: ltr;
 }
@@ -907,7 +907,7 @@ html, body {
 .hold-btn.held { background: #FFB020; color: #1a1204; }
 .lit-rec { background: #FF4D6D !important; color: #fff !important; }
 .perf-locked { opacity: .45; }
-.midi-learning [data-midi], .midi-learning .hold-btn, .midi-learning .scene-btn { outline: 2px dashed #A78BFA; outline-offset: 2px; }
+.midi-learning [data-midi], .midi-learning .hold-btn, .midi-learning .scene-btn, .midi-learning #breakBtn { outline: 2px dashed #A78BFA; outline-offset: 2px; }
 @media (max-width: 900px) { .perf-bar { gap: 8px; justify-content: flex-start; touch-action: pan-x; } .perf-bar .hw-btn:not(.hold-btn) { touch-action: pan-x; } .perf-bar > * { flex: 0 0 auto; } }
 @media (max-width: 900px) {
   .perf-bar { flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px; overflow: visible; }
