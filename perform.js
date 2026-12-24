@@ -38,7 +38,7 @@ window.SP_PERF = (() => {
     queue(scenes[i], i);
   }
   function queue(data, index) {
-    if (S.playing) { S.sceneNext = {data, index}; S.bassPresetNext = null; paint(); return; } // the scene wins over a waiting bass change
+    if (S.playing) { S.sceneNext = {data, index}; S.bassPresetNext = null; S.muteNext.clear(); showMutes(); paint(); return; } // the scene wins over a waiting bass change
     pushUndo(); applyData(data); applyScreen();
   }
   function playScene(data, name) {
@@ -63,6 +63,24 @@ window.SP_PERF = (() => {
     else { S.pat = i; S.patNext = null; }
     refreshAll();
   }
+  /* ---- track mute: waits for the bar while playing ---- */
+  const showMutes = () => { refreshPads(); renderDrumMatrix(); };
+  function toggleMute(i) {
+    const slot = S.slots[i];
+    if (!slot) return;
+    if (S.playing) {
+      const want = !(S.muteNext.has(i) ? S.muteNext.get(i) : slot.mute);
+      if (want === !!slot.mute) S.muteNext.delete(i);
+      else { S.muteNext.set(i, want); toast(slot.name + (want ? ' از میزان بعد قطع می‌شود' : ' از میزان بعد برمی‌گردد')); }
+    } else { slot.mute = !slot.mute; saveState(); }
+    showMutes();
+  }
+  function applyMutes() {
+    if (!S.muteNext.size) return false;
+    S.muteNext.forEach((on, i) => { if (S.slots[i]) S.slots[i].mute = on; });
+    S.muteNext.clear(); saveState();
+    return true;
+  }
   /* ---- break / drop: kick, sub and bass leave on a bar and come back on a bar ---- */
   function toggleBreak() {
     if (!S.playing) return toast('بریک هنگام پخش کار می‌کند');
@@ -80,12 +98,14 @@ window.SP_PERF = (() => {
       pushUndo(); applyData(next.data); setTimeout(applyScreen, laterAt(t));
     }
     if (S.bassPresetNext) { const key = S.bassPresetNext; S.bassPresetNext = null; SP_PRESETS.applyBassNow(key); }
+    if (applyMutes()) setTimeout(showMutes, laterAt(t)); // after a scene, so the later tap wins
     if (S.patNext != null) { S.pat = S.patNext; S.patNext = null; setTimeout(refreshAll, laterAt(t)); }
   }
   function stopped() {
     clearBreak(); paint();
     if (S.sceneNext) { const next = S.sceneNext; S.sceneNext = null; applyData(next.data); applyScreen(); }
     if (S.bassPresetNext) { const key = S.bassPresetNext; S.bassPresetNext = null; SP_PRESETS.applyBassNow(key); }
+    if (applyMutes()) showMutes();
     if (S.patNext != null) { S.pat = S.patNext; S.patNext = null; refreshAll(); }
   }
 
@@ -125,7 +145,7 @@ window.SP_PERF = (() => {
   /* ---- performance lock ---- */
   const LOCKED = '#soundPanel,#steps,#drumMatrix,.bass-grid,.chord-grid,.bass-bar select,.bass-bar input,.bass-bar .sm-btn,.bass-knobs,#clrPatBtn,' +
     '#randBeatBtn,#randVibeBtn,#euclidBtn,#genreSelect,#genreRibbon,.tb-bpm,#tapBtn,#swingRange,#v2UndoBtn,#v2RedoBtn,' +
-    '#menuBtn,#recBtn,#mMute,#sceneSaveBtn,#midiLearnBtn';
+    '#menuBtn,#recBtn,#sceneSaveBtn,#midiLearnBtn';
   let locked = false;
   function setLock(on) {
     locked = on;
@@ -133,7 +153,6 @@ window.SP_PERF = (() => {
     if (on) {
       saving = false; setLearn(false);
       S.rec = false; uiTransport();
-      if (S.padMode === 'mute') id('mTrigger').click();
     }
     paint();
   }
@@ -177,7 +196,7 @@ window.SP_PERF = (() => {
   }
   document.addEventListener('pointerdown', e => {
     if (!learning) return;
-    const knob = e.target.closest('[data-midi]'), h = e.target.closest('.hold-btn'), b = e.target.closest('.scene-btn,#breakBtn,#playBtn,#stopBtn,#chordPowerBtn,.chord-chip');
+    const knob = e.target.closest('[data-midi]'), h = e.target.closest('.hold-btn'), b = e.target.closest('.scene-btn,#breakBtn,#playBtn,#stopBtn,#chordPowerBtn,.chord-chip,.bass-chips .pat-chip');
     target = knob ? 'knob|' + knob.dataset.midi : h ? 'hold|' + h.id.slice(5) : b ? 'click|' + b.id : target;
     if (target) toast('حالا ناب یا دکمه‌ی کنترلر را تکان دهید');
   }, true);
@@ -236,7 +255,7 @@ window.SP_PERF = (() => {
     id('lockBtn').classList.toggle('lit', locked);
     id('lockBtn').textContent = locked ? '🔒 قفل است' : '🔓 قفل اجرا';
   }
-  function reset() { releaseAll(); S.sceneNext = null; S.bassPresetNext = null; S.patNext = null; clearBreak(); current = -1; paint(); }
+  function reset() { releaseAll(); S.sceneNext = null; S.bassPresetNext = null; S.patNext = null; S.muteNext.clear(); clearBreak(); current = -1; paint(); }
   function wire() {
     document.querySelectorAll('.scene-btn').forEach((b, i) => b.addEventListener('click', () => scene(i)));
     id('breakBtn').addEventListener('click', toggleBreak);
@@ -272,7 +291,7 @@ window.SP_PERF = (() => {
     });
     paint();
   }
-  const api = {wire, playScene, fillScenes, selectPattern, barStart, stopped, connect, connectMidi, message, reset, tap, lastRecording:0, get locked() { return locked; }};
+  const api = {wire, toggleMute, playScene, fillScenes, selectPattern, barStart, stopped, connect, connectMidi, message, reset, tap, lastRecording:0, get locked() { return locked; }};
   return api;
 })();
 SP_PERF.wire();

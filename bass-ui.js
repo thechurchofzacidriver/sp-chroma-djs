@@ -15,11 +15,19 @@
   const bar = el('div', 'bass-bar');
   const power = button('sm-btn', '', () => { pushUndo(); S.bass.on = !S.bass.on; if (!S.bass.on) bassStop(); changed(); });
   const chips = el('div', 'bass-chips');
+  const PATTERN_KEYS = ['KeyY','KeyU','KeyI','KeyO','KeyH','KeyJ','KeyK','KeyL'];
   for (let i = 0; i < 8; i++) chips.append(button('pat-chip', String(i + 1), () => {
     // While playing, the change waits for the next bar.
     if (S.playing && S.bass.on && i !== S.bass.pat) S.bassNext = i; else { S.bass.pat = i; S.bassNext = null; }
     changed();
   }));
+  [...chips.children].forEach((c, i) => { c.id = 'bassChip' + (i + 1); c.title = 'کلید ' + PATTERN_KEYS[i].slice(3); });
+  window.addEventListener('keydown', e => {
+    const i = PATTERN_KEYS.indexOf(e.code);
+    if (i < 0 || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || ['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
+    chips.children[i].click();
+    if (!panel.classList.contains('show-bass')) toast('بیس ' + (i + 1) + (S.bassNext === i ? ' از میزان بعد' : ''));
+  });
   const select = (label, options, onChange) => {
     const s = el('select'); s.setAttribute('aria-label', label);
     options.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; s.append(o); });

@@ -72,7 +72,7 @@ function makePat(){
 
 const S = {
   on:false, ctx:null, node:null, fx:'worklet', padBus:null, djGain:null, master:null, analyser:null,
-  bass:SP_BASS.defaults(), bassNext:null,
+  bass:SP_BASS.defaults(), bassNext:null, muteNext:new Map(),
   chords:SP_CHORD.defaults(), chordNext:null, chordBar:0,
   playing:false, rec:false, hold:false, song:false, muteMode:false, padMode:'play',
   bpm:118, swing:0.22, pat:0, sel:0, lane:'trig', curGenre:'burial',
@@ -1017,7 +1017,7 @@ function buildUI(){
     b.addEventListener('pointerdown',e=>{
       e.preventDefault();
       const r=b.getBoundingClientRect(), vel=clamp(0.45+(1-(e.clientY-r.top)/r.height)*0.7,0.4,1.12);
-      if(S.padMode==='mute' && S.slots[i]){S.slots[i].mute=!S.slots[i].mute;refreshPads();return;}
+      if(S.padMode==='mute'){SP_PERF.toggleMute(i);return;}
       if(S.padMode==='chroma'){const semi=i-7; trigger(S.sel, vel, null, {semiOff:semi, visualPad:i}); toast('Chroma: '+(semi>0?'+':'')+semi+' st on PAD '+(S.sel+1)); return;}
       if(S.padMode==='slice'){trigger(S.sel, vel, null, {sliceIdx:i, visualPad:i}); toast('Slice '+(i+1)+'/16 on PAD '+(S.sel+1)); return;}
       S.sel=i; refreshPads(); refreshSteps(); refreshEdit();
@@ -1071,23 +1071,24 @@ function buildUI(){
 function refreshPads(){
   const selSlot = S.slots[S.sel];
   padEls.forEach((el,i)=>{
+    el.classList.toggle('queued', S.muteNext.has(i));
     if (S.padMode === 'chroma') {
       const semi = i - 7;
       el.querySelector('.nm').textContent = (semi>0?'+':'')+semi+' ST';
       el.classList.toggle('empty', !selSlot);
       el.classList.toggle('sel', i===7);
-      el.classList.toggle('mute', false);
+      el.classList.toggle('muted', false);
     } else if (S.padMode === 'slice') {
       el.querySelector('.nm').textContent = 'SLICE '+(i+1);
       el.classList.toggle('empty', !selSlot);
       el.classList.toggle('sel', false);
-      el.classList.toggle('mute', false);
+      el.classList.toggle('muted', false);
     } else {
       const s=S.slots[i];
       el.querySelector('.nm').textContent = s ? s.name : '';
       el.classList.toggle('empty', !s);
       el.classList.toggle('sel', i===S.sel);
-      el.classList.toggle('mute', !!(s&&s.mute));
+      el.classList.toggle('muted', !!(s&&s.mute));
     }
   });
 }
@@ -1211,10 +1212,10 @@ function renderDrumMatrix(){
     const col = PAD_COLORS[padIdx] || '#96f0c8';
     row.style.setProperty('--mc', col);
     const lbl = document.createElement('span');
-    lbl.className = 'mx-label' + (sl && sl.mute ? ' muted' : '');
+    lbl.className = 'mx-label' + (sl && sl.mute ? ' muted' : '') + (S.muteNext.has(padIdx) ? ' queued' : '');
     lbl.textContent = sl ? sl.name : ('PAD '+(padIdx+1));
     lbl.title = 'بی‌صدا / باصدا کردن این ترک';
-    lbl.addEventListener('click', ()=>{ if(sl){sl.mute=!sl.mute;refreshPads();renderDrumMatrix();} });
+    lbl.addEventListener('click', ()=>{ SP_PERF.toggleMute(padIdx); });
     row.appendChild(lbl);
     const rowCells = [];
     for (let st = 0; st < 16; st++) {
@@ -1724,7 +1725,7 @@ function wire(){
       const row=document.createElement('div'); row.className='pl-item';
       row.innerHTML=`<span class="pl-name" style="font-size:8px;max-width:52px">${i+1}.${sl?sl.name.slice(0,5):'—'}</span><input type="range" min="0" max="1.4" step="0.02" value="${sl?sl.vol:1}" style="width:52px"><button class="gbtn ${sl&&sl.mute?'lit':''}" style="--bc:var(--coral);padding:2px 5px;font-size:8px" type="button">M</button>`;
       row.querySelector('input').addEventListener('input',e=>{if(S.slots[i])S.slots[i].vol=+e.target.value;});
-      row.querySelector('button').addEventListener('click',()=>{if(S.slots[i]){S.slots[i].mute=!S.slots[i].mute;refreshPads();renderMixer();}});
+      row.querySelector('button').addEventListener('click',()=>{SP_PERF.toggleMute(i);renderMixer();});
       ml.appendChild(row);
     });
   }
@@ -1764,6 +1765,7 @@ function wire(){
     if(e.code==='Space'){e.preventDefault();S.playing?stopSeq():startSeq();return;}
     if(!e.repeat && !e.ctrlKey && !e.metaKey && KEY_TO_PAD[e.code]!==undefined){
       const idx = KEY_TO_PAD[e.code];
+      if(S.padMode==='mute'){SP_PERF.toggleMute(idx);return;}
       if(S.padMode==='chroma'){const semi=idx-7; trigger(S.sel, 0.95, null, {semiOff:semi, visualPad:idx}); return;}
       if(S.padMode==='slice'){trigger(S.sel, 0.95, null, {sliceIdx:idx, visualPad:idx}); return;}
       S.sel = idx; refreshPads(); refreshSteps(); refreshEdit(); trigger(idx, 0.95);

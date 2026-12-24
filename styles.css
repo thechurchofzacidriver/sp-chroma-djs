@@ -818,6 +818,7 @@ html, body {
 .mx-head span:first-child { text-align: left; }
 .mx-label { font-size: 12px; font-weight: 700; color: var(--mc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; height: 22px; line-height: 22px; padding: 0 5px; border-left: 3px solid var(--mc); background: #171c27; border-radius: 4px; }
 .mx-label.muted { opacity: .4; text-decoration: line-through; }
+.pad.queued, .mx-label.queued { outline: 2px dashed #FFB020; outline-offset: -2px; }
 .mx-cell { height: 22px; min-width: 0; padding: 0; border-radius: 4px; border: 1px solid rgba(190,210,245,.14); background: #141925; cursor: pointer; }
 .mx-cell.beat { background: #222a3a; border-color: rgba(190,210,245,.26); }
 .mx-cell.on { background: var(--mc); border-color: #fff8; box-shadow: 0 0 8px var(--mc); }
