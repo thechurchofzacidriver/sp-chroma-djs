@@ -169,19 +169,28 @@ function padSoundWithMacros(slot){
   const short = clamp(macros.short || 0, 0, 1);
   const space = clamp(macros.space || 0, 0, 1);
   const gritty = clamp(macros.gritty || 0, 0, 1);
-  if (bright) sound.cutoff = clamp(slot.cutoff + (18000 - slot.cutoff) * bright, 200, 18000);
+  const toward = (base, target, amount) => base + Math.max(0, target - base) * amount;
+  if (bright) {
+    // Open the filter, add harmonics (dark sounds have no highs to boost) and a high shelf.
+    sound.cutoff = slot.cutoff * Math.pow(Math.max(1, 18500 / slot.cutoff), bright);
+    sound.shelfDb = 8 * bright;
+    sound.drive = toward(slot.drive, 0.3, bright);
+    sound.vol = slot.vol * (1 - 0.25 * bright);
+  }
   if (short) {
-    sound.envD = slot.envD * (1 - 0.38 * short);
-    sound.envS = slot.envS * (1 - 0.25 * short);
-    sound.envR = slot.envR * (1 - 0.35 * short);
+    // Keep some body: slow-swelling samples would otherwise fall silent.
+    const seconds = slot.data ? slot.data.length / slot.rate * (slot.endNorm - slot.startNorm) : 1;
+    sound.envD = Math.max(slot.envD * (1 - 0.7 * short), Math.min(slot.envD, 0.15, seconds * 0.3));
+    sound.envS = slot.envS * (1 - 0.6 * short);
+    sound.envR = slot.envR * (1 - 0.85 * short);
   }
   if (space) {
-    sound.reverbSend = slot.reverbSend + Math.min(0.18 * space, Math.max(0, 0.75 - slot.reverbSend));
-    sound.delaySend = slot.delaySend + Math.min(0.10 * space, Math.max(0, 0.6 - slot.delaySend));
+    sound.reverbSend = toward(slot.reverbSend, 0.75, space);
+    sound.delaySend = toward(slot.delaySend, 0.6, space);
   }
   if (gritty) {
-    sound.drive = slot.drive + Math.min(0.15 * gritty, Math.max(0, 0.65 - slot.drive));
-    sound.bitcrush = slot.bitcrush + Math.min(0.10 * gritty, Math.max(0, 0.55 - slot.bitcrush));
+    sound.drive = toward(sound.drive, 0.35, gritty);
+    sound.bitcrush = toward(slot.bitcrush, 0.85, gritty);
   }
   return sound;
 }
@@ -456,6 +465,13 @@ class PadVoiceChain {
       lastNode.connect(f2node); lastNode = f2node;
     }
 
+    let shelf = null;
+    if (s.shelfDb) {
+      shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf';
+      shelf.frequency.value = 2200; shelf.gain.value = s.shelfDb;
+      lastNode.connect(shelf); lastNode = shelf;
+    }
+
     const amp = ctx.createGain();
     const pk = clamp(s.vol * this.vel * resCompGain * 0.76, 0.001, 0.92);
     amp.gain.setValueAtTime(0.0001, t);
@@ -594,14 +610,14 @@ class PadVoiceChain {
       lfo.start(t); lfo.stop(t + totalDur + 0.05);
     }
 
-    return {src, g:amp, smpGain, cr, dr, f1, f2node, pan:outNode.pan?outNode:null, ds, rs, osc, semiOff:this.semiOff, endTime:t+totalDur+0.08};
+    return {src, g:amp, smpGain, cr, dr, f1, f2node, pan:outNode.pan?outNode:null, ds, rs, osc, shelf, semiOff:this.semiOff, endTime:t+totalDur+0.08};
   }
 }
 
 function trigger(pad, vel=1, when=null, opts=null){
   if (!S.on) { powerOn(); return; }
   const baseSlot = ensureSlotDefaults(S.slots[pad]); if (!baseSlot || baseSlot.mute) return;
-  const slot = padSoundWithMacros(baseSlot);
+  const slot = baseSlot;
   const t = when || S.ctx.currentTime + 0.004;
   if (slot.choke && S.chokeMap[slot.choke]) {
     S.chokeMap[slot.choke].forEach(v=>{try{v.g.gain.setTargetAtTime(0,t,0.006);v.src.stop(t+0.05);}catch(e){}});
@@ -651,6 +667,7 @@ function syncActiveVoices(pad){
   const drvCurve = s.drive > 0.02 ? makeDriveCurve(Math.min(0.35, s.drive)) : null;
   list.forEach(v => {
     try {
+      if (v.shelf) v.shelf.gain.setTargetAtTime(s.shelfDb || 0, now, 0.02);
       if (v.f1) { v.f1.frequency.setTargetAtTime(cut, now, 0.02); v.f1.Q.setTargetAtTime(q, now, 0.02); }
       if (v.f2node) { v.f2node.frequency.setTargetAtTime(cut, now, 0.02); v.f2node.Q.setTargetAtTime(q * 0.65, now, 0.02); }
       if (v.cr) v.cr.curve = crushCurve;
@@ -1567,7 +1584,7 @@ function wire(){
         const t0 = (b * 16 + st) * sd + swingOff(st, S.swing, S.bpm);
         for (let pad = 0; pad < 16; pad++) {
           if (p.steps[pad][st] && S.slots[pad] && !S.slots[pad].mute) {
-            const sl = padSoundWithMacros(ensureSlotDefaults(S.slots[pad]));
+            const sl = ensureSlotDefaults(S.slots[pad]);
             const rat = p.rat[pad][st] || 1, vel = p.vel[pad][st];
             for (let r = 0; r < rat; r++) {
               const v = new PadVoiceChain(offCtx, sl, t0 + r * (sd / rat), vel * (r===0?1:0.78), null);
