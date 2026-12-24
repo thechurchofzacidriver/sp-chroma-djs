@@ -138,11 +138,41 @@ function ensureSlotDefaults(slot){
     envA:0.005, envD:0.22, envS:0.85, envR:0.45,
     modA:0.005, modD:0.24, modAmt:0, modTarget:'cutoff',
     lfoWave:'sine', lfoRate:'1/4', lfoAmt:0, lfoTarget:'cutoff',
-    bitcrush:0, delaySend:0, reverbSend:0,
+    bitcrush:0, delaySend:0, reverbSend:0, macros:{bright:0,short:0,space:0,gritty:0},
     bufRev:null
   };
-  for (const k in defs) if (slot[k] === undefined) slot[k] = defs[k];
+  for (const k in defs) if (slot[k] === undefined) slot[k] = k === 'macros' ? {...defs.macros} : defs[k];
+  slot.macros = Object.assign({bright:0,short:0,space:0,gritty:0}, slot.macros || {});
+  if (slot.grainSize > 0 && slot.grainSize < 1) slot.grainSize = Math.round(slot.grainSize * 1000);
+  slot.grainSize = clamp(+slot.grainSize || 80, 20, 300);
+  slot.grainDensity = clamp(+slot.grainDensity || 0, 0, 1);
+  for (const k of ['bright','short','space','gritty']) {
+    slot.macros[k] = clamp(Number.isFinite(+slot.macros[k]) ? +slot.macros[k] : 0, 0, 1);
+  }
   return slot;
+}
+function padSoundWithMacros(slot){
+  const sound = Object.assign({}, slot);
+  const macros = slot.macros || {};
+  const bright = clamp(macros.bright || 0, 0, 1);
+  const short = clamp(macros.short || 0, 0, 1);
+  const space = clamp(macros.space || 0, 0, 1);
+  const gritty = clamp(macros.gritty || 0, 0, 1);
+  if (bright) sound.cutoff = clamp(slot.cutoff + (18000 - slot.cutoff) * bright, 200, 18000);
+  if (short) {
+    sound.envD = slot.envD * (1 - 0.38 * short);
+    sound.envS = slot.envS * (1 - 0.25 * short);
+    sound.envR = slot.envR * (1 - 0.35 * short);
+  }
+  if (space) {
+    sound.reverbSend = slot.reverbSend + Math.min(0.18 * space, Math.max(0, 0.75 - slot.reverbSend));
+    sound.delaySend = slot.delaySend + Math.min(0.10 * space, Math.max(0, 0.6 - slot.delaySend));
+  }
+  if (gritty) {
+    sound.drive = slot.drive + Math.min(0.15 * gritty, Math.max(0, 0.65 - slot.drive));
+    sound.bitcrush = slot.bitcrush + Math.min(0.10 * gritty, Math.max(0, 0.55 - slot.bitcrush));
+  }
+  return sound;
 }
 function getPingPongBuf(slot){
   if (slot.bufPP) return slot.bufPP;
@@ -557,7 +587,8 @@ class PadVoiceChain {
 
 function trigger(pad, vel=1, when=null, opts=null){
   if (!S.on) { powerOn(); return; }
-  const slot = ensureSlotDefaults(S.slots[pad]); if (!slot || slot.mute) return;
+  const baseSlot = ensureSlotDefaults(S.slots[pad]); if (!baseSlot || baseSlot.mute) return;
+  const slot = padSoundWithMacros(baseSlot);
   const t = when || S.ctx.currentTime + 0.004;
   if (slot.choke && S.chokeMap[slot.choke]) {
     S.chokeMap[slot.choke].forEach(v=>{try{v.g.gain.setTargetAtTime(0,t,0.006);v.src.stop(t+0.05);}catch(e){}});
@@ -597,7 +628,8 @@ function trigger(pad, vel=1, when=null, opts=null){
 
 function syncActiveVoices(pad){
   if (!S.ctx || !S.on) return;
-  const s = ensureSlotDefaults(S.slots[pad]); if (!s) return;
+  const baseSlot = ensureSlotDefaults(S.slots[pad]); if (!baseSlot) return;
+  const s = padSoundWithMacros(baseSlot);
   const now = S.ctx.currentTime;
   const list = (S.activeVoices[pad] = (S.activeVoices[pad] || []).filter(v => v.endTime > now));
   const cut = clamp(s.cutoff, 80, 18500);
@@ -777,6 +809,7 @@ function syncVisualControls(flash=false){
     el.value=nv; const vEl=$(vid); if(vEl) vEl.textContent=Math.round(nv*100)+'%';
     if (flash && Math.abs(old-nv)>0.03) flashEl(el);
   });
+  if (window.__spSyncXY) window.__spSyncXY();
 }
 function randomVibe(){
   pushUndo();
@@ -1031,7 +1064,7 @@ function refreshSteps(){
 }
 function setSegActive(segId, val){
   const el = $(segId); if (!el) return;
-  el.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === val));
+  el.querySelectorAll('.seg button').forEach(b => b.classList.toggle('active', b.dataset.v === val));
 }
 function drawEnvViz(s){
   const line = $('#envLine'), fill = $('#envFill');
@@ -1118,6 +1151,7 @@ function refreshEdit(){
   $('#pDlySend').value = s.delaySend; $('#pDlySendV').textContent = Math.round(s.delaySend*100)+'%';
   $('#pRevSend').value = s.reverbSend; $('#pRevSendV').textContent = Math.round(s.reverbSend*100)+'%';
   S.waveDirty = true;
+  window.dispatchEvent(new Event('sp-chroma-sync'));
 }
 
 /* ====== TABULAR DRUM MATRIX (PhiBox-inspired) ====== */
@@ -1344,26 +1378,41 @@ function wire(){
   });
   $('#revBtn').addEventListener('click', ()=>{const s=S.slots[S.sel];if(!s)return;s.data.reverse();s.buf=null;s.bufPP=null;S.waveDirty=true;toast('Reversed Pad '+(S.sel+1));});
 
-  // Hybrid Pad 4-Tab Glowing LED Switcher
-  const HYB_COLORS = {sample:'var(--peach)', synth:'var(--mint)', filter:'var(--sky)', mod:'var(--lav)'};
-  document.querySelectorAll('.hyb-tab').forEach(btn => btn.addEventListener('click', () => {
-    const t = btn.dataset.htab;
-    document.querySelectorAll('.hyb-tab').forEach(b => {
-      const act = b === btn;
-      b.classList.toggle('active', act);
-      b.setAttribute('aria-selected', act ? 'true' : 'false');
+    // Hybrid Pad 4-Tab Switcher
+    const activateSoundTab = tab => {
+      const key = tab.dataset.sub;
+      document.querySelectorAll('.led-tab[data-sub]').forEach(button => {
+        const active = button === tab;
+        button.classList.toggle('on', active);
+        button.setAttribute('aria-selected', active ? 'true' : 'false');
+        button.tabIndex = active ? 0 : -1;
+      });
+      document.querySelectorAll('.hyb-sub[data-sub]').forEach(pane => {
+        pane.classList.toggle('on', pane.dataset.sub === key);
+      });
+      if (key === 'filter') drawEnvViz(ensureSlotDefaults(S.slots[S.sel]));
+    };
+    document.querySelectorAll('.led-tab[data-sub]').forEach(tab => {
+      tab.addEventListener('click', () => activateSoundTab(tab));
+      tab.addEventListener('keydown', e => {
+        if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+        e.preventDefault();
+        const tabs = [...document.querySelectorAll('.led-tab[data-sub]')];
+        const index = tabs.indexOf(tab);
+        const next = e.key === 'Home' ? tabs[0] :
+          e.key === 'End' ? tabs[tabs.length - 1] :
+          tabs[(index + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+        activateSoundTab(next);
+        next.focus();
+      });
     });
-    document.querySelectorAll('.hyb-pane').forEach(p => p.classList.toggle('active', p.id === 'hpane-' + t));
-    $('#hybDeck').style.setProperty('--dc', HYB_COLORS[t] || 'var(--peach)');
-    if (t === 'filter') drawEnvViz(ensureSlotDefaults(S.slots[S.sel]));
-  }));
 
   // Helper for segmented LED selectors
   const bindSeg = (segId, key, onAfter) => {
     const wrap = $(segId); if (!wrap) return;
-    wrap.querySelectorAll('.seg-btn').forEach(b => b.addEventListener('click', () => {
+    wrap.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
       const s = ensureSlotDefaults(S.slots[S.sel]); if (!s) return;
-      s[key] = b.dataset.val;
+      s[key] = b.dataset.v;
       if (key === 'mode') s.bufPP = null;
       refreshEdit();
       if (onAfter) onAfter(s);
@@ -1506,7 +1555,7 @@ function wire(){
         const t0 = (b * 16 + st) * sd + swingOff(st, S.swing, S.bpm);
         for (let pad = 0; pad < 16; pad++) {
           if (p.steps[pad][st] && S.slots[pad] && !S.slots[pad].mute) {
-            const sl = ensureSlotDefaults(S.slots[pad]);
+            const sl = padSoundWithMacros(ensureSlotDefaults(S.slots[pad]));
             const rat = p.rat[pad][st] || 1, vel = p.vel[pad][st];
             for (let r = 0; r < rat; r++) {
               const v = new PadVoiceChain(offCtx, sl, t0 + r * (sd / rat), vel * (r===0?1:0.78), null);
@@ -1536,34 +1585,73 @@ function wire(){
 
   // Restored FX/XY, Mixer & Exports
   $('#fxFltType').addEventListener('change', e=>{if(S.flt)S.flt.type=e.target.value;});
-  const bindFx=(id,k,fid)=>{let armed=false;$(id).addEventListener('input',e=>{if(!armed){pushUndo();armed=true;}S.params[k]=+e.target.value;$(fid).textContent=Math.round(S.params[k]*100)+'%';applyParams();});$(id).addEventListener('change',()=>{armed=false;saveState();});};
+  const bindFx=(id,k,fid)=>{let armed=false;$(id).addEventListener('input',e=>{if(!armed){pushUndo();armed=true;}S.params[k]=+e.target.value;$(fid).textContent=Math.round(S.params[k]*100)+'%';applyParams();if(window.__spSyncXY)window.__spSyncXY();});$(id).addEventListener('change',()=>{armed=false;saveState();});};
   bindFx('#fxRes','resonance','#fxResV'); bindFx('#fxDly','delayMix','#fxDlyV');
   bindFx('#fxRev','reverb','#fxRevV'); bindFx('#fxDrv','drive','#fxDrvV'); bindFx('#fxFb','delayFb','#fxFbV');
   window.__spSetMasterCut = (norm) => {
     const n = clamp(norm, 0, 1);
     S.params.cutoff = Math.round(220 * Math.pow(18000 / 220, n));
     applyParams();
+    if (window.__spSyncXY) window.__spSyncXY();
   };
   window.__spGetMasterCut = () => clamp(Math.log(Math.max(220, S.params.cutoff) / 220) / Math.log(18000 / 220), 0, 1);
+  window.__spSetMasterDrive = value => {
+    S.params.drive = clamp(value, 0, 0.65);
+    $('#fxDrv').value = S.params.drive;
+    $('#fxDrvV').textContent = Math.round(S.params.drive * 100) + '%';
+    applyParams();
+    if (window.__spSyncXY) window.__spSyncXY();
+    window.dispatchEvent(new Event('sp-chroma-sync'));
+  };
+  window.__spGetMasterDrive = () => clamp(S.params.drive || 0, 0, 0.65);
 
   const xy=$('#xyPad'), dot=$('#xyDot'), xl=$('#xyXLine'), yl=$('#xyYLine'), xr=$('#xyRead');
-  let xyDrag=false;
-  const setXY=e=>{
-    const r=xy.getBoundingClientRect(), x=clamp((e.clientX-r.left)/r.width,0,1), y=clamp(1-(e.clientY-r.top)/r.height,0,1);
+  const xyAxisToggle = $('#xyAxisToggle');
+  let xyDrag=false, xyAxis='space';
+  const syncXYPosition = () => {
+    const x = clamp(Math.log(Math.max(220, S.params.cutoff) / 220) / Math.log(18000 / 220), 0, 1);
+    const y = xyAxis === 'drive'
+      ? clamp((S.params.drive || 0) / 0.65, 0, 1)
+      : clamp((S.params.reverb || 0) / 0.92, 0, 1);
     dot.style.left=(x*100)+'%'; dot.style.top=((1-y)*100)+'%';
     xl.style.top=((1-y)*100)+'%'; yl.style.left=(x*100)+'%';
+    const cTxt = S.params.cutoff>=1000 ? f2(S.params.cutoff/1000)+'k' : S.params.cutoff+'Hz';
+    const axisValue = xyAxis === 'drive' ? Math.round(S.params.drive * 100) : Math.round(y * 100);
+    xr.textContent = `CUT ${cTxt} · ${xyAxis === 'drive' ? 'DRIVE' : 'SPACE'} ${axisValue}%`;
+  };
+  window.__spSyncXY = syncXYPosition;
+  xyAxisToggle.querySelectorAll('[data-xy-axis]').forEach(button => {
+    button.addEventListener('click', () => {
+      xyAxis = button.dataset.xyAxis;
+      xyAxisToggle.querySelectorAll('[data-xy-axis]').forEach(axisButton => {
+        axisButton.setAttribute('aria-pressed', axisButton === button ? 'true' : 'false');
+      });
+      syncXYPosition();
+    });
+  });
+  const applyXYPosition=(x,y)=>{
+    x=clamp(x,0,1); y=clamp(y,0,1);
     S.params.cutoff=Math.round(220*Math.pow(18000/220,x));
-    S.params.reverb=+(y*0.92).toFixed(2);
-    S.params.delayMix=+(y*0.62).toFixed(2);
+    if (xyAxis === 'drive') {
+      window.__spSetMasterDrive(y * 0.65);
+    } else {
+      S.params.reverb=+(y*0.92).toFixed(2);
+      S.params.delayMix=+(y*0.62).toFixed(2);
+    }
     applyParams();
     syncVisualControls(false);
-    const cTxt = S.params.cutoff>=1000 ? f2(S.params.cutoff/1000)+'k' : S.params.cutoff+'Hz';
-    xr.textContent = `CUT ${cTxt} · SPC ${Math.round(y*100)}%`;
+    syncXYPosition();
+  };
+  window.__spSetXYPosition = applyXYPosition;
+  const setXY=e=>{
+    const r=xy.getBoundingClientRect();
+    applyXYPosition((e.clientX-r.left)/r.width, 1-(e.clientY-r.top)/r.height);
   };
   xy.addEventListener('pointerdown',async e=>{e.preventDefault();if(!S.on)await powerOn();pushUndo();xyDrag=true;xy.style.borderColor='var(--sky)';xy.style.boxShadow='inset 0 0 24px rgba(147,221,255,0.32)';xy.setPointerCapture(e.pointerId);setXY(e);});
   xy.addEventListener('pointermove',e=>{if(xyDrag)setXY(e);});
-  const endXY=()=>{xyDrag=false;xy.style.borderColor='rgba(147,221,255,0.42)';xy.style.boxShadow='none';};
+  const endXY=()=>{if(xyDrag)saveState();xyDrag=false;xy.style.borderColor='rgba(147,221,255,0.42)';xy.style.boxShadow='none';};
   xy.addEventListener('pointerup',endXY); xy.addEventListener('pointercancel',endXY);
+  syncXYPosition();
 
   function renderMixer(){
     const ml=$('#mixList'); if(!ml)return; ml.innerHTML='';
@@ -1608,7 +1696,7 @@ function wire(){
     if((e.ctrlKey||e.metaKey) && e.code==='KeyZ'){e.preventDefault();popUndo();return;}
     if(e.shiftKey && ['Digit1','Digit2','Digit3','Digit4'].includes(e.code)){
       const tabs=['sample','synth','filter','mod'];
-      const b=document.querySelector(`.hyb-tab[data-htab="${tabs[+e.code[5]-1]}"]`);
+      const b=document.querySelector(`.led-tab[data-sub="${tabs[+e.code[5]-1]}"]`);
       if(b) b.click();
       return;
     }
@@ -2118,41 +2206,18 @@ function wireV2Upgrades() {
     });
   });
 
-  // 4 Quick Sound Macros: روشن‌تر، کوتاه‌تر، فضادارتر، خش‌دارتر
-  function applyMacro(kind) {
-    const s = ensureSlotDefaults(S.slots[S.sel]); if (!s) return;
-    const num = (v, d) => (typeof v === 'number' ? v : d);
-    const up = (k, step, max) => { s[k] = +Math.min(max, num(s[k], 0) + step).toFixed(2); };
-    const before = JSON.stringify([s.cutoff, s.envD, s.envS, s.envR, s.reverbSend, s.delaySend, s.drive, s.bitcrush]);
-    pushUndo();
-    let msg = '';
-    if (kind === 'bright') {
-      s.cutoff = clamp(Math.round(num(s.cutoff, 4000) * 1.45 + 600), 200, 18000);
-      msg = 'روشن‌تر شد';
-    } else if (kind === 'short') {
-      s.envD = +clamp(num(s.envD, 0.22) * 0.62, 0.02, 2).toFixed(2);
-      s.envS = +clamp(num(s.envS, 0.85) * 0.75, 0.05, 1).toFixed(2);
-      s.envR = +clamp(num(s.envR, 0.45) * 0.65, 0.02, 2.5).toFixed(2);
-      msg = 'کوتاه‌تر شد';
-    } else if (kind === 'space') {
-      up('reverbSend', 0.18, 0.75); up('delaySend', 0.10, 0.6);
-      msg = 'فضادارتر شد';
-    } else if (kind === 'gritty') {
-      up('drive', 0.15, 0.65); up('bitcrush', 0.10, 0.55);
-      msg = 'خش‌دارتر شد';
-    }
-    if (before === JSON.stringify([s.cutoff, s.envD, s.envS, s.envR, s.reverbSend, s.delaySend, s.drive, s.bitcrush])) {
-      S.undoStack.pop();
-      msg = 'این پد در این جهت به آخرین حد رسیده';
-    }
-    toast(msg);
-    refreshEdit(); syncActiveVoices(S.sel); saveState();
-    trigger(S.sel, 0.92);
-  }
-  $('#macroBright')?.addEventListener('click', () => applyMacro('bright'));
-  $('#macroShort')?.addEventListener('click', () => applyMacro('short'));
-  $('#macroSpace')?.addEventListener('click', () => applyMacro('space'));
-  $('#macroGritty')?.addEventListener('click', () => applyMacro('gritty'));
+  window.__spGetPadMacro = kind => {
+    const s = ensureSlotDefaults(S.slots[S.sel]);
+    return s && s.macros[kind] || 0;
+  };
+  window.__spSetPadMacro = (kind, amount) => {
+    const s = ensureSlotDefaults(S.slots[S.sel]);
+    if (!s || !Object.prototype.hasOwnProperty.call(s.macros, kind)) return;
+    s.macros[kind] = clamp(amount, 0, 1);
+    syncActiveVoices(S.sel);
+    saveState();
+  };
+  window.__spPreviewPadMacro = () => trigger(S.sel, 0.92);
 
   // Main Smart Dice button in Sound Panel
   $('#diceRollAllBtn')?.addEventListener('click', () => runSmartDiceForSection('all'));

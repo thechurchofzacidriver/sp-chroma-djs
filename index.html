@@ -219,15 +219,15 @@
       <!-- Deeper synth/LFO/mod params in OPEN, clearly labelled tabs (no closed accordion!) -->
       <div class="sp-tabs-container">
         <div class="led-tabs" role="tablist">
-          <button class="led-tab on" data-sub="sample" role="tab" type="button">سمپل / Grain</button>
-          <button class="led-tab" data-sub="synth" role="tab" type="button">سینث / FM</button>
-          <button class="led-tab" data-sub="filter" role="tab" type="button">فیلتر / ADSR</button>
-          <button class="led-tab" data-sub="mod" role="tab" type="button">LFO / مدولاسیون</button>
+          <button class="led-tab on" id="soundTabSample" data-sub="sample" aria-controls="soundPaneSample" aria-selected="true" tabindex="0" role="tab" type="button">سمپل / Grain</button>
+          <button class="led-tab" id="soundTabSynth" data-sub="synth" aria-controls="soundPaneSynth" aria-selected="false" tabindex="-1" role="tab" type="button">سینث / FM</button>
+          <button class="led-tab" id="soundTabFilter" data-sub="filter" aria-controls="soundPaneFilter" aria-selected="false" tabindex="-1" role="tab" type="button">فیلتر / ADSR</button>
+          <button class="led-tab" id="soundTabMod" data-sub="mod" aria-controls="soundPaneMod" aria-selected="false" tabindex="-1" role="tab" type="button">LFO / مدولاسیون</button>
         </div>
 
         <div class="sp-tabs-body">
           <!-- Sub-tab: Sample -->
-          <div class="hyb-sub on" data-sub="sample">
+          <div class="hyb-sub on" id="soundPaneSample" data-sub="sample" role="tabpanel" aria-labelledby="soundTabSample">
             <div class="sub-head">
               <span id="pModeBadge" class="badge">SAMPLE</span>
               <div class="seg" id="pModeSeg">
@@ -246,8 +246,8 @@
               <label>پایان <b id="pEndV">100%</b><input id="pEnd" type="range" min="0.05" max="1" step="0.005" value="1"></label>
               <label>پیچ (ST) <b id="pPitchStV">0</b><input id="pPitchSt" type="range" min="-24" max="24" step="1" value="0"></label>
               <label>ریزکوک <b id="pFineV">0c</b><input id="pFine" type="range" min="-100" max="100" step="1" value="0"></label>
-              <label>اندازه Grain <b id="pGrainSizeV">80ms</b><input id="pGrainSize" type="range" min="0.01" max="0.35" step="0.005" value="0.08"></label>
-              <label>تراکم Grain <b id="pGrainDensV">12</b><input id="pGrainDens" type="range" min="1" max="28" step="1" value="12"></label>
+              <label>اندازه Grain <b id="pGrainSizeV">80ms</b><input id="pGrainSize" type="range" min="20" max="300" step="1" value="80"></label>
+              <label>تراکم Grain <b id="pGrainDensV">0%</b><input id="pGrainDens" type="range" min="0" max="1" step="0.01" value="0"></label>
               <label>پراکندگی <b id="pGrainSprayV">10%</b><input id="pGrainSpray" type="range" min="0" max="1" step="0.01" value="0.1"></label>
             </div>
             <span id="pGrainBadge" class="sr-only">GRAIN</span>
@@ -255,7 +255,7 @@
           </div>
 
           <!-- Sub-tab: Synth -->
-          <div class="hyb-sub" data-sub="synth">
+          <div class="hyb-sub" id="soundPaneSynth" data-sub="synth" role="tabpanel" aria-labelledby="soundTabSynth">
             <div class="sub-head">
               <span id="pOscBadge" class="badge">HYBRID OSC</span>
               <div class="seg" id="pOscWaveSeg">
@@ -275,7 +275,7 @@
           </div>
 
           <!-- Sub-tab: Filter & Env -->
-          <div class="hyb-sub" data-sub="filter">
+          <div class="hyb-sub" id="soundPaneFilter" data-sub="filter" role="tabpanel" aria-labelledby="soundTabFilter">
             <div class="sub-head">
               <div class="seg" id="pFltTypeSeg">
                 <button data-v="lowpass" class="on" type="button">LPF</button>
@@ -300,7 +300,7 @@
           </div>
 
           <!-- Sub-tab: Mod & FX -->
-          <div class="hyb-sub" data-sub="mod">
+          <div class="hyb-sub" id="soundPaneMod" data-sub="mod" role="tabpanel" aria-labelledby="soundTabMod">
             <div class="sub-head">
               <span id="pLfoBadge" class="badge">MOD &amp; FX</span>
               <div class="seg" id="pLfoWaveSeg">
@@ -361,21 +361,22 @@
       <div id="fxKnobsRack" class="fx-knobs-rack" aria-label="۴ ناب افکت سراسری"></div>
 
       <!-- Live XY Pad -->
+      <div class="xy-axis-row">
+        <span>محور Y</span>
+        <div id="xyAxisToggle" class="xy-axis-toggle" role="group" aria-label="حالت محور Y">
+          <button type="button" data-xy-axis="space" aria-pressed="true" title="کنترل ریورب و دیلی">فضا</button>
+          <button type="button" data-xy-axis="drive" aria-pressed="false" title="کنترل درایو اصلی">درایو</button>
+        </div>
+      </div>
       <div id="xyPad" class="xy-pad" title="صفحه لمسی XY برای کنترل همزمان فیلتر و ریورب">
         <div class="xy-grid"></div>
         <div id="xyXLine" class="xy-line x"></div>
         <div id="xyYLine" class="xy-line y"></div>
         <div id="xyDot" class="xy-dot"></div>
-        <span id="xyRead" class="xy-read">Cutoff / Space</span>
+        <span id="xyRead" class="xy-read">CUT · SPACE</span>
       </div>
 
-      <!-- 4 Quick Sound Macros -->
-      <div class="macro-grid" aria-label="ماکروهای سریع صدا">
-        <button id="macroBright" class="macro-btn" type="button" title="بالا بردن فیلتر و درخشش">☀ روشن‌تر</button>
-        <button id="macroShort" class="macro-btn" type="button" title="کوتاه‌تر کردن Decay">✂ کوتاه‌تر</button>
-        <button id="macroSpace" class="macro-btn" type="button" title="افزودن ریورب و دیلی">🌌 فضادارتر</button>
-        <button id="macroGritty" class="macro-btn" type="button" title="افزودن Drive">⚡ خش‌دارتر</button>
-      </div>
+      <div id="macroKnobsRack" class="macro-knobs-rack" aria-label="ماکروهای صدای پد انتخاب‌شده"></div>
 
       <div class="fx-footer">
         <span id="v2LimBadge" class="lim-badge">● LIM -1.0 dBFS</span>
