@@ -868,6 +868,21 @@ html, body {
 .bass-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; direction: ltr; }
 .bass-bar select { background: var(--btn-bg); color: var(--text-1); border: 1px solid var(--btn-border); border-radius: 6px; min-height: 28px; }
 .bass-chips { display: flex; gap: 2px; }
+.bass-dice .sm-btn { min-height: 28px; font-family: inherit; white-space: nowrap; padding-inline: 6px; }
+.bass-dice select { max-width: 112px; }
+.bass-dice .lit { background: #22D3EE; color: #04121a; }
+.bass-density { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); }
+.bass-density input { width: 56px; }
+@media (min-width: 901px) and (max-height: 800px) {
+  .bass-dice .sm-btn, .bass-density { font-size: 11px; }
+  .bass-knobs { margin-block: -4px; }
+  .bass-chips .pat-chip { min-width: 19px; padding-inline: 3px; }
+  .bass-bar:not(.chord-bar):not(.bass-dice) .sm-btn { padding-inline: 5px; font-size: 11px; }
+  .bass-bar:not(.chord-bar) select { max-width: 76px; }
+  .bass-bar.bass-dice select { max-width: 128px; }
+  .bass-pane .bass-grid { min-height: 0; }
+}
+#bassSeed { width: 50px; min-height: 28px; background: var(--btn-bg); color: var(--text-1); border: 1px solid var(--btn-border); border-radius: 6px; text-align: center; }
 .bass-chips .pat-chip { min-width: 24px; min-height: 28px; border-radius: 6px; cursor: pointer; background: var(--btn-bg); color: var(--text-1); border: 1px solid var(--btn-border); }
 .bass-chips .pat-chip.active { background: #22D3EE; color: #04121a; font-weight: 800; }
 .bass-chips .queued { outline: 2px dashed #FFB020; }

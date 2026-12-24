@@ -103,6 +103,7 @@ window.SP_PRESETS = (() => {
     refreshAll(); saveState(); toast('کیت ' + KITS[key].name);
   }
   function applyBassNow(key) {
+    if (key.dice) return SP_BASS_DICE.apply(key); // a waiting dice result
     bassSound(S.bass, key);
     bassUpdate(); SP_BASS_UI.render(); SP_BASS_UI.knobs(); saveState();
   }

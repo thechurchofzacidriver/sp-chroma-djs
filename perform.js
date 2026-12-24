@@ -38,7 +38,7 @@ window.SP_PERF = (() => {
     queue(scenes[i], i);
   }
   function queue(data, index) {
-    if (S.playing) { S.sceneNext = {data, index}; paint(); return; }
+    if (S.playing) { S.sceneNext = {data, index}; S.bassPresetNext = null; paint(); return; } // the scene wins over a waiting bass change
     pushUndo(); applyData(data); applyScreen();
   }
   function playScene(data, name) {
@@ -123,7 +123,7 @@ window.SP_PERF = (() => {
   const releaseAll = () => [...held].forEach(k => hold(k, false));
 
   /* ---- performance lock ---- */
-  const LOCKED = '#soundPanel,#steps,#drumMatrix,.bass-grid,.chord-grid,.bass-bar select,.bass-bar .sm-btn,.bass-knobs,#clrPatBtn,' +
+  const LOCKED = '#soundPanel,#steps,#drumMatrix,.bass-grid,.chord-grid,.bass-bar select,.bass-bar input,.bass-bar .sm-btn,.bass-knobs,#clrPatBtn,' +
     '#randBeatBtn,#randVibeBtn,#euclidBtn,#genreSelect,#genreRibbon,.tb-bpm,#tapBtn,#swingRange,#v2UndoBtn,#v2RedoBtn,' +
     '#menuBtn,#recBtn,#mMute,#sceneSaveBtn,#midiLearnBtn';
   let locked = false;

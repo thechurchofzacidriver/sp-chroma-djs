@@ -18,6 +18,7 @@ window.SP_BASS = (() => {
   }
   function defaults() {
     return {on:true, pat:0, root:9, scale:'minor', level:0.8, cutoff:0.38, reso:0.45, env:0.5, drive:0.3, wave:'sawtooth', gate:1, detune:0,
+      dice:{style:'house', seed:1, density:0.5, lockNotes:false, lockRhythm:false},
       patterns:[demoPattern(), ...Array.from({length:7}, emptyPattern)]};
   }
   function normalize(saved) {
@@ -25,6 +26,8 @@ window.SP_BASS = (() => {
     if (!SCALES[b.scale]) b.scale = 'minor';
     if (!Array.isArray(b.patterns) || b.patterns.length !== 8) b.patterns = defaults().patterns;
     b.pat = clamp(b.pat | 0, 0, 7);
+    b.dice = Object.assign(defaults().dice, b.dice);
+    if (window.SP_BASS_STYLES && !SP_BASS_STYLES[b.dice.style]) b.dice.style = 'house';
     delete b.next;
     return b;
   }

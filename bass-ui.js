@@ -70,6 +70,7 @@
       c.classList.toggle('active', i === b.pat);
       c.classList.toggle('queued', i === S.bassNext);
     });
+    if (window.SP_BASS_DICE) SP_BASS_DICE.render();
     root.value = b.root; scale.value = b.scale; wave.value = b.wave;
     const scroll = scrolled ? grid.scrollTop : null;
     grid.textContent = '';
