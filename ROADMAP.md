@@ -19,3 +19,13 @@
 
 ## روش کار
 هر بار یک task به agent داده می‌شود. PR را بررسی و merge می‌کنی، صدا را خودت گوش می‌دهی، بعد task بعدی.
+
+### قدم‌های هر task
+1. task را از تب **Agents** بده (بعد از merge شدن task قبلی):
+   `Read AGENTS.md and ROADMAP.md, then carry out docs/tasks/<file>.md. One pull request, nothing outside that task.`
+2. **بازبینی در چت:** فقط برای taskهای **1** و **4**. بنویس «PR آماده است».
+3. بقیه: اگر تست‌ها سبز بود و از نتیجه راضی بودی، خودت merge کن.
+4. بعد از هر merge، `gh-pages` باید با `main` یکی شود، مگر اینکه منبع Pages را `main` گذاشته باشی.
+5. سایت را باز کن و **گوش بده**. قضاوت صدا با توست.
+
+برای task 0 (چون PR شماره‌ی 1 از قبل باز است)، در تب Agents شاخه‌ی `fix/sound-panel-controls` را انتخاب کن.
