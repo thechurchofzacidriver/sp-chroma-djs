@@ -6,11 +6,23 @@
 |---|---|---|---|---|
 | 0 | جمع‌کردن PR شماره‌ی 1 | تب‌ها، XY/DRIVE و sliderها درست | `docs/tasks/00-merge-pr1.md` | ☑ |
 | 1 | موتور bass و دنباله‌ی نت | bassline واقعی، جدا از الگوی درام | `docs/tasks/01-bass-engine.md` | ☑ |
-| 2 | piano roll | نوشتن و ویرایش نت، accent و slide | `docs/tasks/02-piano-roll.md` | ☐ |
-| 3 | سبک‌های bass و تاس هوشمند | ساخت سریع bassline موسیقایی | `docs/tasks/03-bass-styles.md` | ☐ |
-| 4 | صفحه‌ی اجرای زنده | تعویض سر میزان و knobهای bass | `docs/tasks/04-performance.md` | ☐ |
-| 5 | ترک pad و آکورد | لایه‌ی کشیده، هماهنگ با گام bass | بعد از فاز 4 نوشته می‌شود | ☐ |
-| 6 | الگوی 32/64 و arranger | ترتیب آزاد مثل A A B A | بعد از فاز 4 نوشته می‌شود | ☐ |
+| 2 | piano roll | نوشتن و ویرایش نت، accent و slide | `docs/tasks/02-piano-roll.md` | ◐ |
+| 3 | سبک‌های bass و تاس هوشمند | ساخت سریع bassline موسیقایی | `docs/tasks/03-bass-styles.md` | ◐ |
+| 4 | صفحه‌ی اجرای زنده | تعویض سر میزان و knobهای bass | `docs/tasks/04-performance.md` | ◐ |
+| 5 | ترک pad و آکورد | لایه‌ی کشیده، هماهنگ با گام bass | هنوز نوشته نشده | ☐ |
+| 6 | الگوی 32/64 و arranger | ترتیب آزاد مثل A A B A | هنوز نوشته نشده | ☐ |
+
+☑ انجام شده · ◐ بخشی انجام شده · ☐ شروع نشده
+
+## مانده‌ها (وضعیت کد در v6.1.0)
+- **فاز 2:** ساخته شده: افزودن و حذف نت، accent، slide، پاک‌کردن. مانده: کشیدن برای طول نت، حالت chromatic، octave shift، copy/paste الگوی bass، ضبط زنده‌ی نت.
+- **فاز 3:** ساخته شده: ۸ bassline آماده (`presets.js`). مانده: تاس هوشمند seeded با style، density، variation و قفل نت یا ریتم.
+- **فاز 4:** ساخته شده: تعویض سر میزان، قفل اجرا، scene‌ها، افکت لحظه‌ای، knobهای bass، MIDI Learn، ضبط و tap tempo. مانده: نمای مستقل «زنده»، drop/mute سر میزان، sidechain از kick، knobهای wobble و sub، کلید میانبر الگوهای bass.
+
+### ترتیب پیشنهادی (هنوز انتخاب نشده)
+1. sidechain و drop سر میزان
+2. فاز 5: pad آکوردی
+3. تاس هوشمند bass
 
 ## تصمیم‌های پایه
 - bass یک synth تک‌صدایی (mono) است، نه سمپل 808 با پیچ عوض‌شده. slide و accent فقط این‌طور طبیعی می‌شوند.
