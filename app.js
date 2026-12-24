@@ -130,6 +130,8 @@ function renderCustomQueue(){
 /* ====== BESPOKE SYNTH KIT (Includes 808 Sub, Burial Vox, Nils Felt Piano, Ólafur Strings!) ====== */
 function ensureSlotDefaults(slot){
   if (!slot) return slot;
+  const hasMacros = slot.macros && typeof slot.macros === 'object';
+  const legacyMac = slot.mac && typeof slot.mac === 'object' ? slot.mac : null;
   const defs = {
     mode:'oneshot', startNorm:0, endNorm:1, pitchSt:0, fineCt:0, pan:0,
     oscWave:'off', oscPitch:0, oscMix:0, fmIdx:0, fmRatio:2.0,
@@ -142,6 +144,15 @@ function ensureSlotDefaults(slot){
     bufRev:null
   };
   for (const k in defs) if (slot[k] === undefined) slot[k] = k === 'macros' ? {...defs.macros} : defs[k];
+  if (!hasMacros && legacyMac) {
+    slot.macros = Object.assign({}, slot.macros || {}, {
+      bright: legacyMac.bright,
+      short: legacyMac.short,
+      space: legacyMac.space,
+      gritty: legacyMac.gritty
+    });
+  }
+  delete slot.mac;
   slot.macros = Object.assign({bright:0,short:0,space:0,gritty:0}, slot.macros || {});
   if (slot.grainSize > 0 && slot.grainSize < 1) slot.grainSize = Math.round(slot.grainSize * 1000);
   slot.grainSize = clamp(+slot.grainSize || 80, 20, 300);
@@ -386,9 +397,11 @@ class PadVoiceChain {
     this.sliceIdx = (opts && typeof opts.sliceIdx === 'number') ? opts.sliceIdx : null;
   }
   play(bus, dlyBus, revBus, bpm){
-    const s = this.slot, t = this.t, ctx = this.ctx;
-    updatePitchFromStFine(s);
-    updateStartEndFromNorm(s);
+    const t = this.t, ctx = this.ctx;
+    updatePitchFromStFine(this.slot);
+    updateStartEndFromNorm(this.slot);
+    getBuf(this.slot);
+    const s = padSoundWithMacros(this.slot);
     const rate = clamp(s.pitch * Math.pow(2, this.semiOff / 12), 0.25, 4);
     let sNorm = s.startNorm, eNorm = s.endNorm;
     if (this.sliceIdx !== null) {
@@ -581,7 +594,7 @@ class PadVoiceChain {
       lfo.start(t); lfo.stop(t + totalDur + 0.05);
     }
 
-    return {src, g:amp, smpGain, cr, dr, f1, f2node, pan:outNode.pan?outNode:null, ds, rs, osc, semiOff:this.semiOff, endTime:t+totalDur+0.08};
+    return {src, g:amp, smpGain, cr, dr, f1, f2node, pan:outNode.pan?outNode:null, ds, rs, osc, shelf, semiOff:this.semiOff, endTime:t+totalDur+0.08};
   }
 }
 
@@ -636,9 +649,9 @@ function syncActiveVoices(pad){
   const q = 0.707 + clamp(s.reso || 0, 0, 0.45) * (s.fltType === 'lp24' ? 2.2 : 3.8);
   const crushCurve = s.bitcrush > 0.02 ? makeCrushCurve(s.bitcrush) : null;
   const drvCurve = s.drive > 0.02 ? makeDriveCurve(Math.min(0.35, s.drive)) : null;
-  updatePitchFromStFine(s);
   list.forEach(v => {
     try {
+      if (v.shelf) v.shelf.gain.setTargetAtTime(s.shelfDb || 0, now, 0.02);
       if (v.f1) { v.f1.frequency.setTargetAtTime(cut, now, 0.02); v.f1.Q.setTargetAtTime(q, now, 0.02); }
       if (v.f2node) { v.f2node.frequency.setTargetAtTime(cut, now, 0.02); v.f2node.Q.setTargetAtTime(q * 0.65, now, 0.02); }
       if (v.cr) v.cr.curve = crushCurve;

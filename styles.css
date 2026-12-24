@@ -771,7 +771,7 @@ html, body {
   body[data-mobview="fx"] .fx-col {
     display: flex; overflow-y: auto; padding: 8px;
   }
-  body[data-mobview="fx"] .xy-pad { min-height: 120px; }
+  body[data-mobview="fx"] .xy-pad { min-height: 200px; }
   body[data-mobview="fx"] .macro-knobs-rack .knob-ctrl { width: 64px; height: 64px; }
   body[data-mobview="fx"] .macro-knobs-rack .knob-well { width: 44px; height: 44px; }
   body[data-mobview="fx"] .macro-knobs-rack .knob-cap { width: 36px; height: 36px; }

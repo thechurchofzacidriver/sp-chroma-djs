@@ -67,6 +67,14 @@
       eval('ensureSlotDefaults')(legacyGrain);
       assert('legacy fractional grain size migrates from seconds to milliseconds',
         legacyGrain.grainSize === 80 && legacyGrain.grainDensity === 0.28);
+      const legacyMacro = {mac:{bright:0.73,short:0.25,space:0.5,gritty:0.1}};
+      eval('ensureSlotDefaults')(legacyMacro);
+      assert('legacy mac state migrates to PR macros',
+        legacyMacro.mac === undefined &&
+        legacyMacro.macros.bright === 0.73 &&
+        legacyMacro.macros.short === 0.25 &&
+        legacyMacro.macros.space === 0.5 &&
+        legacyMacro.macros.gritty === 0.1);
 
       document.querySelector('#xyAxisToggle [data-xy-axis="drive"]').click();
       window.__spSetXYPosition(0.5, 0.5);
