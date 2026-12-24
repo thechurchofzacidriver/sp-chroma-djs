@@ -895,3 +895,22 @@ html, body {
   .rs-long { display: none; }
   .tb-genre { min-width: 118px; flex: 1 1 118px; }
 }
+
+.perf-bar { display: flex; flex-wrap: nowrap; gap: 14px; align-items: center; justify-content: space-between; padding: 4px 10px; overflow-x: auto; flex: 0 0 auto; }
+.perf-grp { display: flex; gap: 4px; align-items: center; }
+.perf-bar .hw-btn { min-height: 30px; padding: 3px 10px; white-space: nowrap; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.perf-lab { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+.scene-btn { min-width: 34px; opacity: .55; }
+.scene-btn.filled { opacity: 1; border-color: #22D3EE; }
+.perf-bar .lit { background: #22D3EE; color: #04121a; opacity: 1; }
+.perf-bar .queued, #patChips .queued { outline: 2px dashed #FFB020; }
+.hold-btn.held { background: #FFB020; color: #1a1204; }
+.lit-rec { background: #FF4D6D !important; color: #fff !important; }
+.perf-locked { opacity: .45; }
+.midi-learning [data-midi], .midi-learning .hold-btn, .midi-learning .scene-btn { outline: 2px dashed #A78BFA; outline-offset: 2px; }
+@media (max-width: 900px) { .perf-bar { gap: 8px; justify-content: flex-start; touch-action: pan-x; } .perf-bar .hw-btn:not(.hold-btn) { touch-action: pan-x; } .perf-bar > * { flex: 0 0 auto; } }
+@media (max-width: 900px) {
+  .perf-bar { flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px; overflow: visible; }
+  .perf-bar .perf-lab { display: none; }
+  .perf-bar .hw-btn { padding: 2px 8px; font-size: 12px; }
+}

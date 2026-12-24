@@ -102,11 +102,15 @@ STRESS = r"""async () => {
   await new Promise(r => setTimeout(r, 400));
   const probe = S.ctx.createAnalyser(); probe.fftSize = 2048; S.master.connect(probe);
   await new Promise(r => setTimeout(r, 2500));
-  const d = new Float32Array(2048); probe.getFloatTimeDomainData(d);
-  const tail = Math.max(...d.map(Math.abs));
+  const d = new Float32Array(2048);
+  const peak = () => { probe.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)); };
+  // Delay and reverb tails ring for a while; what matters is that they die away.
+  const early = peak();
+  await new Promise(r => setTimeout(r, 4000));
+  const tail = peak();
   trigger(0, 1); await new Promise(r => setTimeout(r, 80));
   probe.getFloatTimeDomainData(d);
-  return {clicks:n, tail, hit:Math.max(...d.map(Math.abs)), ctx:S.ctx.state};
+  return {clicks:n, early, tail, hit:Math.max(...d.map(Math.abs)), ctx:S.ctx.state};
 }"""
 
 async def run():

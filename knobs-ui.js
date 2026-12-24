@@ -98,6 +98,7 @@
     unit.append(ctrl, lab, val);
     container.appendChild(unit);
 
+    ctrl.dataset.midi = def.controlId || def.inputId || def.key;
     const fg = ctrl.querySelector('.k-fg');
     const cap = ctrl.querySelector('.knob-cap');
 
@@ -120,6 +121,7 @@
 
     /* 'change' (save + one audition) only when the gesture ends */
     let pending = false, timer = 0, wheelAt = 0;
+    (window.__spKnobs = window.__spKnobs || {})[ctrl.dataset.midi] = {element: ctrl, set: n => { setNorm(n); commitSoon(); }};
     const commit = () => {
       clearTimeout(timer);
       if (pending) {

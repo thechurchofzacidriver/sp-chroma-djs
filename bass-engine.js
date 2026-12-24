@@ -47,7 +47,8 @@ window.SP_BASS = (() => {
     subGain.connect(amp); amp.connect(out); out.connect(dest);
     osc.start(); sub.start();
     let drive = -1;
-    const cut = b => 70 * Math.pow(80, b.cutoff);
+    let tone = 1;
+    const cut = b => 70 * Math.pow(80, b.cutoff) * tone;
 
     function update(b, live) {
       if (osc.type !== b.wave) osc.type = b.wave;
@@ -94,7 +95,7 @@ window.SP_BASS = (() => {
       amp.gain.cancelScheduledValues(t);
       amp.gain.setTargetAtTime(0, t, 0.012);
     }
-    return {update, note, stop, amp, osc};
+    return {update, note, stop, amp, osc, out, setTone: v => { tone = v; }};
   }
 
   function playStep(voice, b, i, t, stepDur, shortAmount) {

@@ -322,10 +322,10 @@ async function buildEngine(){
   S.flt.connect(S.spkHpf);
   S.flt.connect(S.dly); S.dly.connect(S.dlyFb); S.dlyFb.connect(S.dly); S.dly.connect(S.dlyMix); S.dlyMix.connect(S.spkHpf);
   S.flt.connect(S.rev); S.rev.connect(S.revMix); S.revMix.connect(S.spkHpf);
-  S.spkHpf.connect(S.lim);
   S.lim.connect(S.master);
   S.master.connect(S.analyser);
   S.analyser.connect(S.ctx.destination);
+  SP_PERF.connect();
   S.fx = S.limType;
   const lb = document.getElementById('v2LimBadge');
   if (lb) lb.textContent = S.limType === 'worklet' ? 'WORKLET -1dBFS' : 'LIM -1dBFS';
@@ -338,6 +338,7 @@ function applyParams(){
   const now = S.ctx.currentTime;
   const fx = SP_FX.effective(S.params);
   if (S.mxStage) S.mxStage.set(S.params, true);
+  if (S.bassVoice) { S.bassVoice.setTone(SP_FX.bassTone(S.params)); bassUpdate(); }
   const safeRes = clamp(fx.resonance || 0, 0, 0.45);
   const safeDrv = clamp(fx.drive || 0, 0, 0.65);
   S.flt.frequency.setTargetAtTime(clamp(fx.cutoff, 140, 18500), now, 0.025);
@@ -709,11 +710,12 @@ function stopSeq(){
   bassStop();
   if (S.bassNext != null) { S.bass.pat = S.bassNext; S.bassNext = null; SP_BASS_UI.render(); }
   SP_BASS_UI.step(-1);
+  SP_PERF.stopped();
   drawQ.length=0; stepEls.forEach(e=>e.classList.remove('play')); uiTransport();
 }
 function schedTick(){
   if (!S.ctx) return;
-  const sd = stepDurOf(S.bpm);
+  let sd = stepDurOf(S.bpm);
   const lookAhead = S.ecoMode ? 0.28 : 0.22;
   if (nextTime < S.ctx.currentTime - 0.08) {
     nextTime = S.ctx.currentTime + 0.04;
@@ -724,6 +726,7 @@ function schedTick(){
     }
   }
   while (nextTime < S.ctx.currentTime + lookAhead) {
+    if (curStep === 0) { SP_PERF.barStart(nextTime); sd = stepDurOf(S.bpm); }
     const p = S.patterns[S.pat];
     const t = nextTime + swingOff(curStep, S.swing, S.bpm);
     for (let pad=0; pad<16; pad++) {
@@ -997,7 +1000,7 @@ function buildUI(){
   const pc=$('#patChips');
   ['A','B','C','D'].forEach((n,i)=>{
     const b=document.createElement('button'); b.className='gbtn'; b.style.setProperty('--bc','var(--butter)'); b.textContent=n; b.dataset.p=i; b.title='الگوی '+n;
-    b.addEventListener('click',()=>{S.pat=i;curStep=0;refreshAll();});
+    b.addEventListener('click',()=>SP_PERF.selectPattern(i));
     pc.appendChild(b);
   });
 
@@ -1214,7 +1217,7 @@ function refreshAll(){
   $('#dspBank').textContent='A · P'+['A','B','C','D'][S.pat];
   const dp=$('#dspPad'); if(dp) dp.textContent=String(S.sel+1).padStart(2,'0')+' · '+S.padMode.toUpperCase();
   document.querySelectorAll('.gchip').forEach(b=>b.classList.toggle('active', b.dataset.g===S.curGenre));
-  document.querySelectorAll('#patChips .gbtn').forEach(b=>b.classList.toggle('lit', +b.dataset.p===S.pat));
+  document.querySelectorAll('#patChips .gbtn').forEach(b=>{ b.classList.toggle('lit', +b.dataset.p===S.pat); b.classList.toggle('queued', +b.dataset.p===S.patNext); });
 }
 
 /* ====== SPECTRUM & WAVEFORM DRAW LOOP ====== */
@@ -1567,7 +1570,10 @@ function wire(){
     const stage = SP_FX.createStage(offCtx); stage.set(params, false);
     bus.connect(stage.input); stage.output.connect(chain.drv);
     const bassVoice = SP_BASS.createVoice(offCtx, stage.input);
+    bassVoice.setTone(SP_FX.bassTone(params));
     bassVoice.update(S.bass, true);
+    const bassCut = offCtx.createBiquadFilter(); bassCut.type = 'highpass'; bassCut.frequency.value = 110;
+    bassVoice.out.connect(bassCut); bassCut.connect(chain.sendRev);
     const p = S.patterns[S.pat];
     for (let b = 0; b < bars; b++) {
       for (let st = 0; st < 16; st++) {
@@ -1688,11 +1694,7 @@ function wire(){
   const dl=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},600);};
   $('#expJsonBtn').addEventListener('click', ()=>{const padParams=S.slots.map(s=>{if(!s)return null;const{data,buf,bufPP,bufRev,...rest}=s;return rest;});dl(new Blob([JSON.stringify({bpm:S.bpm,swing:S.swing,params:S.params,patterns:S.patterns,padParams,bass:S.bass},null,1)],{type:'application/json'}),'sp-chroma-djs-hybrid-patch.json');toast('Exported hybrid patch JSON');});
   $('#expAtomBtn').addEventListener('click', ()=>{dl(new Blob(['export const spSampler='+spSampler.toString()+';'],{type:'text/javascript'}),'audio.js');toast('Exported audio.js atom');});
-  $('#midiBtn').addEventListener('click', async ()=>{
-    if(!navigator.requestMIDIAccess){toast('Web MIDI unavailable');return;}
-    if(!S.on)await powerOn();
-    try{const acc=await navigator.requestMIDIAccess();acc.inputs.forEach(inp=>{inp.onmidimessage=e=>{const [st,d1,d2]=e.data;if((st&0xf0)===0x90&&d2>0){const p=d1-36;if(p>=0&&p<16)trigger(p,d2/127);}};});$('#midiBtn').classList.add('lit');toast('MIDI ready (36–51)');}catch(e){toast('MIDI denied');}
-  });
+  $('#midiBtn').addEventListener('click', () => SP_PERF.connectMidi());
   let micRec=null, micChunks=[];
   $('#micBtn').addEventListener('click', async ()=>{
     if(micRec && micRec.state==='recording'){micRec.stop();$('#micBtn').classList.remove('lit');return;}
@@ -1938,6 +1940,7 @@ function stopAllVoices(){
 }
 // Every sound setting back to the clean sound of the current style. Patterns are kept.
 function resetSound(){
+  if (window.SP_PERF) SP_PERF.reset();
   clearInterval(S.holdAud.timer); S.holdAud.on = false; S.hold = false;
   $('#holdAudBtn').classList.remove('lit-hold');
   for (let i = 0; i < 16; i++) resetPad(i);

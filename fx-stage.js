@@ -43,5 +43,7 @@ window.SP_FX = (() => {
     }
     return {input, output, set};
   }
-  return {macros, effective, createStage};
+  // The bass has little high end, so the master filter and "brighter" also move its own filter.
+  const bassTone = p => Math.pow(2, 2.2 * macros(p).bright) * Math.pow(Math.min(1, p.cutoff / 6830), 0.6);
+  return {macros, effective, createStage, bassTone};
 })();

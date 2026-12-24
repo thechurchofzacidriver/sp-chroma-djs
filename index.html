@@ -69,6 +69,29 @@
     <nav id="genreRibbon" class="sr-only" aria-hidden="true"></nav>
   </header>
 
+  <div id="perfBar" class="perf-bar panel" role="toolbar" aria-label="اجرای زنده">
+    <button id="lockBtn" class="hw-btn" type="button" title="جلوگیری از تغییر اتفاقی حین اجرا">🔓 قفل اجرا</button>
+    <div class="perf-grp" role="group" aria-label="Scene">
+      <span class="perf-lab">Scene</span>
+      <button id="scene1" class="hw-btn scene-btn" type="button">1</button>
+      <button id="scene2" class="hw-btn scene-btn" type="button">2</button>
+      <button id="scene3" class="hw-btn scene-btn" type="button">3</button>
+      <button id="scene4" class="hw-btn scene-btn" type="button">4</button>
+      <button id="sceneSaveBtn" class="hw-btn" type="button">ذخیره</button>
+    </div>
+    <div class="perf-grp" role="group" aria-label="افکت لحظه‌ای؛ تا وقتی نگه دارید">
+      <span class="perf-lab">نگه‌دار</span>
+      <button id="hold-lpf" class="hw-btn hold-btn" type="button" title="کلید 8">LPF</button>
+      <button id="hold-hpf" class="hw-btn hold-btn" type="button" title="کلید 9">HPF</button>
+      <button id="hold-echo" class="hw-btn hold-btn" type="button" title="کلید 0">ECHO</button>
+    </div>
+    <div class="perf-grp">
+      <button id="tapBtn" class="hw-btn" type="button" title="با ضرب آهنگ چند بار بزنید">TAP</button>
+      <button id="fileRecBtn" class="hw-btn" type="button" title="ضبط خروجی در یک فایل صوتی">⏺ ضبط فایل</button>
+      <button id="midiLearnBtn" class="hw-btn" type="button" title="وصل‌کردن ناب‌های کنترلر به برنامه">🎛 MIDI learn</button>
+    </div>
+  </div>
+
   <!-- ===== 2. MAIN 3-COLUMN WORKSPACE (DESKTOP ONE-SCREEN, NO SCROLL) ===== -->
   <main class="workspace">
 
@@ -563,5 +586,6 @@
 <script src="app.js"></script>
 <script src="knobs-ui.js"></script>
 <script src="bass-ui.js"></script>
+<script src="perform.js"></script>
 </body>
 </html>
