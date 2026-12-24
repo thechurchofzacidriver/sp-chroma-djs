@@ -1,0 +1,16 @@
+SP-CHROMA DJS — Licensing overview
+Copyright (c) 2026 thechurchofzacidriver (AcidRiver)
+
+Web application and source files in this repository:
+PolyForm Noncommercial License 1.0.0
+Full text: LICENSES/PolyForm-Noncommercial-1.0.0.md
+Free for personal, educational, research, hobby and other noncommercial use.
+Commercial use (selling it, bundling it in a paid product, using it in paid
+client work) needs a separate written commercial license from the copyright
+holder: open an issue or contact via GitHub @thechurchofzacidriver.
+
+Required Notice: Copyright (c) 2026 thechurchofzacidriver (https://github.com/thechurchofzacidriver)
+
+This repository contains the browser sampler only. It does not contain the
+AGPL-3.0-or-later JUCE/VST3 plugin component used by Hybrid-Web-Synthesizer;
+therefore that separate plugin license is not applied here.
