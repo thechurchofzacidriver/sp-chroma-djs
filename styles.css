@@ -520,13 +520,24 @@ html, body {
   border: 1px solid var(--panel-border);
   border-radius: 9px; overflow: hidden;
 }
-.led-tabs { display: flex; border-bottom: 1px solid var(--panel-border); background: rgba(0,0,0,0.24); flex: 0 0 auto; }
-.led-tab {
-  flex: 1; height: 28px; background: transparent; border: 0; border-bottom: 2px solid transparent;
-  color: var(--text-3); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
-  white-space: nowrap; padding: 0 4px;
+.led-tabs {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+  padding: 5px; border-bottom: 1px solid var(--panel-border);
+  background: rgba(0,0,0,0.24); flex: 0 0 auto;
 }
-.led-tab.on { color: #fff; border-bottom-color: var(--sel-col); background: rgba(255,255,255,0.04); }
+.led-tab {
+  min-width: 0; min-height: 48px; padding: 4px 3px;
+  background: var(--bg-panel); border: 1px solid var(--panel-border);
+  border-bottom: 3px solid transparent; border-radius: 7px;
+  color: var(--text-2); font-family: inherit; font-size: 14px; line-height: 1.15;
+  font-weight: 800; cursor: pointer; white-space: normal;
+}
+.led-tab.on {
+  color: #fff; border-color: var(--sel-col); border-bottom-color: var(--sel-col);
+  background: color-mix(in srgb, var(--sel-col) 22%, var(--bg-panel));
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--sel-col) 22%, transparent), 0 0 10px color-mix(in srgb, var(--sel-col) 34%, transparent);
+}
+.led-tab:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .sp-tabs-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 8px; }
 .hyb-sub { display: none; flex-direction: column; gap: 5px; }
 .hyb-sub.on { display: flex; }
@@ -575,6 +586,15 @@ html, body {
   box-shadow: inset 0 4px 18px rgba(0,0,0,0.88);
   cursor: crosshair; overflow: hidden; touch-action: none;
 }
+.xy-axis-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 auto; color: var(--text-2); font-size: 12px; }
+.xy-axis-toggle { display: inline-flex; gap: 3px; padding: 2px; border: 1px solid var(--panel-border); border-radius: 7px; background: var(--bg-panel-deep); }
+.xy-axis-toggle button {
+  min-width: 48px; min-height: 28px; padding: 2px 8px; border: 1px solid transparent;
+  border-radius: 5px; background: transparent; color: var(--text-2);
+  font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.xy-axis-toggle button[aria-pressed="true"] { color: #fff; border-color: var(--sel-col); background: color-mix(in srgb, var(--sel-col) 24%, var(--bg-panel)); }
+.xy-axis-toggle button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .xy-grid {
   position: absolute; inset: 0;
   background-image: linear-gradient(var(--screen-grid) 1px, transparent 1px), linear-gradient(90deg, var(--screen-grid) 1px, transparent 1px);
@@ -594,11 +614,22 @@ html, body {
   font-family: var(--font-mono); font-size: 12px; color: var(--text-2); pointer-events: none;
 }
 
-.macro-knobs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 4px; justify-items: center; flex: 0 0 auto; padding: 6px 0; }
-.macro-knobs .knob-ctrl { width: 76px; height: 76px; }
-.macro-knobs .knob-well { width: 56px; height: 56px; }
-.macro-knobs .knob-cap  { width: 46px; height: 46px; }
-
+.macro-knobs-rack {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+  padding: 6px 4px; background: var(--bg-panel-deep); border: 1px solid var(--panel-border);
+  border-radius: 10px; flex: 0 0 auto; direction: ltr;
+}
+.macro-knobs-rack .knob-ctrl { width: 78px; height: 78px; }
+.macro-knobs-rack .knob-well { width: 54px; height: 54px; }
+.macro-knobs-rack .knob-cap { width: 46px; height: 46px; }
+.macro-knobs-rack .knob-val { order: 1; font-size: 13px; font-weight: 800; }
+.macro-knobs-rack .knob-lbl { order: 2; font-size: 13px; font-weight: 800; color: var(--text-1); }
+.macro-knobs-rack .knob-unit { gap: 2px; padding: 2px 0; min-width: 0; }
+.macro-knobs-rack .knob-lbl, .macro-knobs-rack .knob-val { line-height: 1.15; }
+.macro-knobs-rack .knob-lbl { text-align: center; white-space: nowrap; }
+.macro-knobs-rack .knob-val { font-family: var(--font-mono); }
+.macro-knobs-rack .knob-cap { background: linear-gradient(145deg, #303949, #111722 72%); }
+.macro-knobs-rack .knob-ctrl:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 16px var(--kc); }
 .fx-footer {
   display: flex; align-items: center; justify-content: space-between;
   padding: 5px 8px; border-radius: 8px;
@@ -741,6 +772,9 @@ html, body {
     display: flex; overflow-y: auto; padding: 8px;
   }
   body[data-mobview="fx"] .xy-pad { min-height: 200px; }
+  body[data-mobview="fx"] .macro-knobs-rack .knob-ctrl { width: 64px; height: 64px; }
+  body[data-mobview="fx"] .macro-knobs-rack .knob-well { width: 44px; height: 44px; }
+  body[data-mobview="fx"] .macro-knobs-rack .knob-cap { width: 36px; height: 36px; }
 
   /* Bottom 4-Tab Nav */
   .mob-nav {

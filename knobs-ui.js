@@ -24,19 +24,19 @@
     { inputId: 'fxRev', label: 'ریورب', col: '#A78BFA', def: 0.24, log: false, fmt: v => Math.round(v * 100) + '%' }
   ];
 
-  const macroDef = (key, label, col) => ({
-    key: 'mac-' + key, label, col, defNorm: 0,
-    getNorm: () => window.__spMacro ? window.__spMacro.get(key) : 0,
-    setNorm: n => window.__spMacro && window.__spMacro.set(key, n),
-    commit: () => window.__spMacro && window.__spMacro.commit(),
-    fmtNorm: n => Math.round(n * 100) + '%'
-  });
   const MACRO_KNOB_DEFS = [
-    macroDef('bright', 'روشن‌تر', '#FFD166'),
-    macroDef('short',  'کوتاه‌تر', '#22D3EE'),
-    macroDef('space',  'فضادارتر', '#A78BFA'),
-    macroDef('gritty', 'خش‌دارتر', '#FF4D6D')
-  ];
+    { key: 'bright', controlId: 'macroBright', label: 'روشن‌تر', col: '#FFE082' },
+    { key: 'short', controlId: 'macroShort', label: 'کوتاه‌تر', col: '#FF8A65' },
+    { key: 'space', controlId: 'macroSpace', label: 'فضادارتر', col: '#80DEEA' },
+    { key: 'gritty', controlId: 'macroGritty', label: 'خش‌دارتر', col: '#CE93D8' }
+  ].map(m => ({
+    ...m,
+    defNorm: 0,
+    getNorm: () => (typeof window.__spGetPadMacro === 'function' ? window.__spGetPadMacro(m.key) : 0),
+    setNorm: n => { if (typeof window.__spSetPadMacro === 'function') window.__spSetPadMacro(m.key, n); },
+    onCommit: () => { if (typeof window.__spPreviewPadMacro === 'function') window.__spPreviewPadMacro(); },
+    fmtNorm: n => Math.round(n * 100) + '%'
+  }));
 
   function toNorm(el, raw, isLog) {
     const mn = parseFloat(el.min), mx = parseFloat(el.max);
@@ -75,6 +75,7 @@
 
     const ctrl = document.createElement('div');
     ctrl.className = 'knob-ctrl';
+    if (def.controlId) ctrl.id = def.controlId;
     ctrl.tabIndex = 0;
     ctrl.setAttribute('role', 'slider');
     ctrl.setAttribute('aria-label', def.label);
@@ -102,6 +103,7 @@
     const getNorm = () => el ? toNorm(el, parseFloat(el.value), def.log) : def.getNorm();
     const setNorm = n => {
       const clamped = Math.max(0, Math.min(1, n));
+      if (Math.abs(getNorm() - clamped) < 0.0005) return;
       if (el) {
         const before = el.value;
         el.value = String(fromNorm(el, clamped, def.log));
@@ -119,13 +121,19 @@
     let pending = false, timer = 0, wheelAt = 0;
     const commit = () => {
       clearTimeout(timer);
-      if (pending && el) el.dispatchEvent(new Event('change', { bubbles: true }));
-      else if (pending && def.commit) def.commit();
+      if (pending) {
+        if (el) el.dispatchEvent(new Event('change', { bubbles: true }));
+        else if (def.onCommit) def.onCommit();
+      }
       pending = false;
     };
     const commitSoon = () => { clearTimeout(timer); timer = setTimeout(commit, 350); };
     const beginGlobal = () => { if (!el && typeof pushUndo === 'function') pushUndo(); };
-    const reset = () => { beginGlobal(); setNorm(el ? toNorm(el, def.def, def.log) : def.defNorm); commit(); };
+    const reset = () => {
+      const norm = el ? toNorm(el, def.def, def.log) : def.defNorm;
+      if (Math.abs(getNorm() - norm) < 0.0005) return;
+      beginGlobal(); setNorm(norm); commit();
+    };
 
     const sync = () => {
       const n = getNorm();
