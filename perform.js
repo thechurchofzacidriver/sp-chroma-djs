@@ -95,6 +95,7 @@ window.SP_PERF = (() => {
   // Called by the scheduler right before the first step of a bar is scheduled.
   function barStart(t) {
     if (S.brkNext != null) { S.brk = S.brkNext; S.brkNext = null; setTimeout(paint, laterAt(t)); }
+    SP_LIVE_FX.barStart(t);
     if (S.sceneNext) {
       const next = S.sceneNext; S.sceneNext = null;
       pushUndo(); applyData(next.data); setTimeout(applyScreen, laterAt(t));
@@ -104,7 +105,7 @@ window.SP_PERF = (() => {
     if (S.patNext != null) { S.pat = S.patNext; S.patNext = null; setTimeout(refreshAll, laterAt(t)); }
   }
   function stopped() {
-    clearBreak(); paint();
+    SP_LIVE_FX.reset(); clearBreak(); paint();
     if (S.sceneNext) { const next = S.sceneNext; S.sceneNext = null; applyData(next.data); applyScreen(); }
     if (S.bassPresetNext) { const key = S.bassPresetNext; S.bassPresetNext = null; SP_PRESETS.applyBassNow(key); }
     if (applyMutes()) showMutes();
@@ -118,13 +119,14 @@ window.SP_PERF = (() => {
     S.perfLp = c.createBiquadFilter(); S.perfLp.type = 'lowpass'; S.perfLp.frequency.value = 20000;
     S.perfHp = c.createBiquadFilter(); S.perfHp.type = 'highpass'; S.perfHp.frequency.value = 10;
     S.perfLp.Q.value = S.perfHp.Q.value = 3;
-    S.spkHpf.connect(S.perfLp); S.perfLp.connect(S.perfHp); S.perfHp.connect(S.lim);
+    S.spkHpf.connect(S.perfLp); S.perfLp.connect(S.perfHp);
     S.echoSend = c.createGain(); S.echoSend.gain.value = 0;
     S.echo = c.createDelay(2); const fb = c.createGain(); fb.gain.value = 0.6;
     S.flt.connect(S.echoSend); S.echoSend.connect(S.echo); S.echo.connect(fb); fb.connect(S.echo); S.echo.connect(S.perfLp);
     // The bass gets its own share of the shared reverb, without the lowest octave.
     const cut = c.createBiquadFilter(); cut.type = 'highpass'; cut.frequency.value = 110;
     S.duckBass.connect(cut); cut.connect(S.rev);
+    SP_LIVE_FX.connect(S.perfHp, S.lim);
   }
   const ramp = (param, to, sec) => {
     const t = S.ctx.currentTime, from = Math.max(10, param.value);
@@ -257,7 +259,7 @@ window.SP_PERF = (() => {
     id('lockBtn').classList.toggle('lit', locked);
     id('lockBtn').textContent = locked ? '🔒 قفل است' : '🔓 قفل اجرا';
   }
-  function reset() { releaseAll(); S.sceneNext = null; S.bassPresetNext = null; S.patNext = null; S.muteNext.clear(); clearBreak(); current = -1; paint(); }
+  function reset() { releaseAll(); SP_LIVE_FX.reset(); S.sceneNext = null; S.bassPresetNext = null; S.patNext = null; S.muteNext.clear(); clearBreak(); current = -1; paint(); }
   function wire() {
     document.querySelectorAll('.scene-btn').forEach((b, i) => b.addEventListener('click', () => scene(i)));
     id('breakBtn').addEventListener('click', toggleBreak);
@@ -293,7 +295,7 @@ window.SP_PERF = (() => {
     });
     paint();
   }
-  const api = {wire, hold, toggleMute, playScene, fillScenes, selectPattern, barStart, stopped, connect, connectMidi, message, reset, tap, lastRecording:0, get locked() { return locked; }};
+  const api = {wire, paint, hold, toggleMute, playScene, fillScenes, selectPattern, barStart, stopped, connect, connectMidi, message, reset, tap, lastRecording:0, get locked() { return locked; }};
   return api;
 })();
 SP_PERF.wire();

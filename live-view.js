@@ -44,8 +44,72 @@ window.SP_LIVE = (() => {
   const chords = group('آکورد', '', mirror('chordPowerBtn', 'روشن'), ...[1,2,3,4].map(i => mirror('chordChip' + i, String(i))));
   const mutes = group('ترک‌ها: بزن تا سر میزان قطع یا وصل شود', 'live-mutes', ...Array.from({length:16}, (_, i) => button('liveMute' + i, '', '', () => { SP_PERF.toggleMute(i); paint(); })));
 
-  const low = el('div', 'live-row'); low.append(scenes, drums, chords);
-  view.append(head, bass, moves, knobs, rates, low, mutes);
+  // A button that works while it is held, by pointer or by keyboard focus.
+  const held = (idName, text, set) => {
+    const b = button(idName, 'live-big', text);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch(x) {} set(true); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => set(false));
+    return b;
+  };
+  const tensionBox = el('div', 'live-knobs live-one');
+  const rise = group('تنش و drop', 'live-rise', tensionBox,
+    ...[4,8].map(bars => button('liveBuild' + bars, 'live-big', 'BUILD ' + bars, () => SP_LIVE_FX.startBuild(bars))),
+    button('liveDrop', 'live-big', '⤓ DROP', () => SP_LIVE_FX.drop()),
+    ...[8,16].map(d => held('liveRepeat' + d, 'STUTTER 1/' + d, on => SP_LIVE_FX.repeat(d, on))));
+  const levelBox = el('div', 'live-knobs live-one');
+  const LAYER_NAMES = {drone:'Drone', wind:'باد', vinyl:'خش vinyl'};
+  const air = group('اتمسفر', '', ...Object.entries(LAYER_NAMES).map(([key, label]) =>
+    button('liveLayer-' + key, 'live-big', label, () => SP_LIVE_FX.layer(key).then(paint))), levelBox);
+
+  /* XY pads: one finger each, so two or three can move together. x and y run from 0 to 1, y upwards.
+     `rest` is where a pad returns when the finger leaves, unless its "hold" button is on. */
+  const pads = [];
+  function xy(idName, title, labels, {get, set, rest}) {
+    const box = el('div', 'live-xy'), dot = el('i', 'live-dot'), hold = rest && button(idName + 'Hold', 'live-xy-hold', 'نگه');
+    box.id = idName; box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
+    box.append(el('b', '', title), el('span', 'live-x', labels[0]), el('span', 'live-y', labels[1]), dot);
+    const pad = {finger: null, back: null};
+    const move = e => {
+      const r = box.getBoundingClientRect(), at = v => Math.max(0, Math.min(1, v));
+      set(at((e.clientX - r.left) / r.width), at((r.bottom - e.clientY) / r.height)); pad.paint();
+    };
+    pad.home = () => { if (pad.back) { set(...pad.back); pad.back = null; pad.paint(); } };
+    pad.release = () => {
+      pad.finger = null; box.classList.remove('held');
+      if (!(hold && hold.classList.contains('lit'))) pad.home();
+      saveState();
+    };
+    pad.paint = () => { const [x, y] = get(); dot.style.left = x * 100 + '%'; dot.style.bottom = y * 100 + '%'; };
+    pad.close = () => { if (pad.finger !== null) pad.release(); if (hold) hold.classList.remove('lit'); pad.home(); };
+    box.addEventListener('pointerdown', e => {
+      if (e.target === hold || pad.finger !== null) return;
+      e.preventDefault(); try { box.setPointerCapture(e.pointerId); } catch(x) {}
+      pad.finger = e.pointerId; box.classList.add('held');
+      if (rest && !pad.back) pad.back = rest();
+      move(e);
+    });
+    box.addEventListener('pointermove', e => { if (e.pointerId === pad.finger) move(e); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(ev, e => { if (e.pointerId === pad.finger) pad.release(); });
+    if (hold) {
+      hold.addEventListener('click', () => { if (!hold.classList.toggle('lit') && pad.finger === null) pad.home(); });
+      box.append(hold);
+    }
+    pads.push(pad);
+    return box;
+  }
+  const bassTone = (key, v) => { S.bass[key] = +v.toFixed(3); };
+  const xyRow = el('div', 'live-xys');
+  xyRow.append(
+    xy('xyMix', 'میکس', ['◀ LPF · HPF ▶', 'echo ▲'], {get: () => [SP_LIVE_FX.dj, SP_LIVE_FX.echo],
+      set: (x, y) => { SP_LIVE_FX.setDj(x); SP_LIVE_FX.setEcho(y); }, rest: () => [0.5, 0]}),
+    xy('xyBass', 'بیس', ['فیلتر ▶', 'wobble ▲'], {get: () => [S.bass.cutoff, S.bass.wob],
+      set: (x, y) => { bassTone('cutoff', x); bassTone('wob', y < 0.04 ? 0 : y); bassUpdate(); }}),
+    xy('xyPeak', 'اوج', ['تنش ▶', 'فضا ▲'], {get: () => [SP_LIVE_FX.tension, SP_LIVE_FX.air],
+      set: (x, y) => { SP_LIVE_FX.setTension(x < 0.04 ? 0 : x); SP_LIVE_FX.setAir(y); }, rest: () => [0, 0]}));
+
+  const low = el('div', 'live-row'); low.append(scenes, drums, chords, rates);
+  const fx = el('div', 'live-row'); fx.append(rise, air);
+  view.append(head, bass, moves, xyRow, fx, knobs, low, mutes);
   document.body.append(view);
 
   const macro = key => ({get: () => window.__spGetMacro(key), set: n => window.__spSetMacro(key, n)});
@@ -61,7 +125,12 @@ window.SP_LIVE = (() => {
     getNorm: io.get, setNorm: io.set, onCommit: () => saveState(), fmtNorm: n => Math.round(n * 100) + '%'
   }));
 
-  let shown = '';
+  window.__spMountKnob(tensionBox, {key:'live-tension', controlId:'live-tension', label:'تنش', col:'#FF4D6D', defNorm:0,
+    getNorm: () => SP_LIVE_FX.tension, setNorm: v => SP_LIVE_FX.setTension(v), fmtNorm: v => Math.round(v * 100) + '%'});
+  window.__spMountKnob(levelBox, {key:'live-air', controlId:'live-air', label:'بلندی بافت', col:'#93ddff', defNorm:0.5,
+    getNorm: () => SP_LIVE_FX.level, setNorm: v => SP_LIVE_FX.setLevel(v), fmtNorm: v => Math.round(v * 100) + '%'});
+
+  let shown = '', shownTension = -1;
   function paint() {
     if (view.hidden) return;
     for (const {b, target, text} of mirrors) {
@@ -84,6 +153,18 @@ window.SP_LIVE = (() => {
       b.classList.toggle('muted', !!(s && s.mute));
       b.classList.toggle('queued', S.muteNext.has(i));
     }
+    const build = SP_LIVE_FX.building;
+    for (const bars of [4,8]) {
+      const b = id('liveBuild' + bars), mine = build && build.bars === bars;
+      b.classList.toggle('lit', !!mine && build.bar >= 0);
+      b.classList.toggle('queued', !!mine && build.bar < 0);
+    }
+    id('liveDrop').classList.toggle('queued', SP_LIVE_FX.dropping);
+    for (const d of [8,16]) id('liveRepeat' + d).classList.toggle('held', SP_LIVE_FX.repeating === d);
+    for (const key in LAYER_NAMES) id('liveLayer-' + key).classList.toggle('lit', SP_LIVE_FX.layerOn(key));
+    SP_LIVE_FX.follow();
+    if (SP_LIVE_FX.tension !== shownTension) { shownTension = SP_LIVE_FX.tension; window.__spKnobs['live-tension'].sync(); }
+    pads.forEach(p => p.paint());
     // Knobs follow changes made elsewhere (scenes, presets, MIDI).
     const now = KNOBS.map(k => k[3].get()).join();
     if (now !== shown) { shown = now; KNOBS.forEach(k => window.__spKnobs['live-' + k[0]].sync()); }
@@ -93,8 +174,12 @@ window.SP_LIVE = (() => {
   function open(on) {
     view.hidden = !on;
     clearInterval(timer);
-    if (on) { shown = ''; paint(); timer = setInterval(paint, 100); }
-    else for (const kind of ['lpf','hpf','echo']) SP_PERF.hold(kind, false);
+    if (on) { shown = ''; shownTension = -1; paint(); timer = setInterval(paint, 100); }
+    else {
+      pads.forEach(p => p.close());
+      for (const kind of ['lpf','hpf','echo']) SP_PERF.hold(kind, false);
+      for (const d of [8,16]) SP_LIVE_FX.repeat(d, false);
+    }
   }
   const enter = button('liveBtn', 'live-enter', '🎚 زنده', () => open(true));
   id('lockBtn').before(enter);

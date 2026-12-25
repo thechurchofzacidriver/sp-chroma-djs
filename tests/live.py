@@ -48,6 +48,7 @@ async def run():
             await page.click("#liveMute1"); await wait(2900)
             check(await js("S.slots[1].mute"), "track mute")
             await page.click("#liveMute1")
+            await page.locator("#live-hold-lpf").scroll_into_view_if_needed()
             box = await page.locator("#live-hold-lpf").bounding_box()
             await page.mouse.move(box["x"] + 10, box["y"] + 10); await page.mouse.down(); await wait(900)
             check(await js("S.perfLp.frequency.value < 2000"), "hold filter")

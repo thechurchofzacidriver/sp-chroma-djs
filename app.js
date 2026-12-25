@@ -758,6 +758,7 @@ function schedTick(){
       if (S.chordNext != null) { S.chords.pat = S.chordNext; S.chordNext = null; S.chordBar = 0; saveState(); setTimeout(SP_CHORD_UI.render, Math.max(0, (t - S.ctx.currentTime) * 1000)); }
       if (S.chordVoice) S.chordVoice.playBar(S.chords, S.bass, S.chordBar, nextTime, sd * 16);
     }
+    SP_LIVE_FX.step(curStep, t, sd);
     drawQ.push({s:curStep, t, chord: S.chords.on ? Math.floor(S.chordBar / S.chords.bars) % 4 : -1});
     if (curStep === 15) S.chordBar++;
     nextTime += sd; curStep = (curStep + 1) % 16;
