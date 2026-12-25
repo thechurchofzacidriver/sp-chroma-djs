@@ -1,5 +1,6 @@
 'use strict';
-/* The light show of the live view: a WebGL room behind the controls and the glowing XY membranes.
+/* The light behind the whole app: a WebGL room and the glowing XY membranes. The main page ("studio") gets a
+   dimmer, slower room at half the frame rate; the live view gets the full show.
    It only reads the music. When frames get slow it lowers its own quality, so sound always comes first.
    Light changes are smooth swells, never full-screen flashes. */
 window.SP_STAGE = (() => {
@@ -16,7 +17,7 @@ window.SP_STAGE = (() => {
 
   const canvas = document.createElement('canvas'); canvas.className = 'live-stage'; canvas.setAttribute('aria-hidden', 'true');
   const FRAG = `precision highp float;
-uniform vec2 r; uniform float t, bt, lo, hi, kick, ten, air, brk, shock; uniform vec3 a, b, p0, p1, p2, c0, c1, c2;
+uniform vec2 r; uniform float t, bt, lo, hi, kick, ten, air, brk, shock, dim; uniform vec3 a, b, p0, p1, p2, c0, c1, c2;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -53,7 +54,7 @@ void main(){
   // The drop travels outwards as one ring.
   float ring = length(u) - shock * 1.5;
   col += mix(vec3(1.), a, .5) * exp(-ring * ring * 60.) * max(0., 1. - shock) * .8;
-  col += lamp(u, p0, c0) + lamp(u, p1, c1) + lamp(u, p2, c2);
+  col = col * dim + lamp(u, p0, c0) + lamp(u, p1, c1) + lamp(u, p2, c2);
   col = 1. - exp(-col * 1.35);
   col += (hash(gl_FragCoord.xy + fract(t)) - .5) / 160.;
   gl_FragColor = vec4(col, 1.);
@@ -72,7 +73,7 @@ void main(){
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const at = gl.getAttribLocation(program, 'p'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-    loc = {}; for (const u of ['r','t','bt','lo','hi','kick','ten','air','brk','shock','a','b','p0','p1','p2','c0','c1','c2']) loc[u] = gl.getUniformLocation(program, u);
+    loc = {}; for (const u of ['r','t','bt','lo','hi','kick','ten','air','brk','shock','dim','a','b','p0','p1','p2','c0','c1','c2']) loc[u] = gl.getUniformLocation(program, u);
     return true;
   }
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; canvas.hidden = true; });
@@ -103,20 +104,21 @@ void main(){
     for (const f of onStep) f(s);
   }
   const onStep = [];
-  function drop() { if (running && !calm.matches) { m.shock = 0; pads.forEach(p => ripple(p, 1.6)); } }
+  function drop() { if (running && !calm.matches) { m.shock = 0; shown().forEach(p => ripple(p, 1.6)); } }
 
   /* ---- XY membranes: a grid that bends towards the finger ---- */
   const HOT = [1, 0.42, 0.24], pads = [];
-  const COLOR = {mix: () => m.b, bass: () => m.a, peak: () => HOT.map((v, i) => v + ([1, 0.86, 0.62][i] - v) * m.ten)};
-  function addPad(box, kind, get) {
+  const COLOR = {main: () => m.a, mix: () => m.b, bass: () => m.a, peak: () => HOT.map((v, i) => v + ([1, 0.86, 0.62][i] - v) * m.ten)};
+  function addPad(box, kind, get, mode = 'live') {
     const cv = document.createElement('canvas'); cv.className = 'live-membrane'; cv.setAttribute('aria-hidden', 'true'); box.prepend(cv);
-    const p = {box, cv, c: cv.getContext('2d'), kind, get, held: false, e: 0, x: 0.5, y: 0, w: 0, h: 0, trail: [], ripples: [], sparks: [], rect: null};
+    const p = {mode, box, cv, c: cv.getContext('2d'), kind, get, held: false, e: 0, x: 0.5, y: 0, w: 0, h: 0, trail: [], ripples: [], sparks: [], rect: null};
     pads.push(p);
     return {hold: on => { p.held = on; if (on) ripple(p, 1); else ripple(p, 0.7); }};
   }
   function ripple(p, amp) { if (!calm.matches) { p.ripples.push({x: p.x, y: p.y, age: 0, amp}); if (p.ripples.length > 4) p.ripples.shift(); } }
+  const shown = () => pads.filter(p => p.mode === mode);
   function measure() {
-    for (const p of pads) {
+    for (const p of shown()) {
       const r = p.rect = p.box.getBoundingClientRect(), k = Math.min(1.5, devicePixelRatio || 1);
       const w = Math.round(r.width), h = Math.round(r.height);
       if (w !== p.w || h !== p.h || p.k !== k) { p.w = w; p.h = h; p.k = k; p.cv.width = w * k; p.cv.height = h * k; }
@@ -194,13 +196,24 @@ void main(){
   }
 
   /* ---- loop and quality ---- */
-  let running = false, raf = 0, last = 0, tier = 0, frames = 0, spent = 0, odd = 0;
+  let mode = 'studio';
+  // Drum pads throw their own colour into the room for a moment.
+  const hits = [{e: 0}, {e: 0}]; let turn = 0;
+  function hit(el, color) {
+    if (!running || mode !== 'studio' || !el.offsetParent) return;
+    const r = el.getBoundingClientRect(), h = hits[turn = 1 - turn];
+    h.e = 1; h.c = rgb(color); h.x = (r.left + r.width / 2 - innerWidth / 2) / innerHeight; h.y = (innerHeight / 2 - r.top - r.height / 2) / innerHeight;
+  }
+  // The canvas lives behind the page that is open.
+  function setMode(next, host) { mode = next; host.prepend(canvas); if (running) { setTier(tier); measure(); } }
+
+  let running = false, raf = 0, last = 0, drawn = 0, tier = 0, frames = 0, spent = 0, odd = 0;
   function size() {
     const k = SCALE[Math.min(tier, SCALE.length - 1)];
     canvas.width = Math.max(1, Math.round(innerWidth * k)); canvas.height = Math.max(1, Math.round(innerHeight * k));
     if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
   }
-  function setTier(n) { tier = Math.min(SCALE.length, n); canvas.hidden = !gl || tier >= SCALE.length; if (!canvas.hidden) size(); }
+  function setTier(n) { tier = Math.min(SCALE.length, n); canvas.hidden = !gl || tier >= (mode === 'studio' ? 2 : SCALE.length); if (!canvas.hidden) size(); }
   function frame(ms) {
     if (!running) return;
     raf = requestAnimationFrame(frame);
@@ -208,9 +221,10 @@ void main(){
     if (gap < 400) { frames++; spent += gap; }
     if (frames >= 30) { if (spent / frames > 40 && tier < SCALE.length) setTier(tier + 1); frames = spent = 0; }
     if (S.ecoMode && tier < 2) setTier(2);
+    const list = shown(), busy = list.some(p => p.held);
     odd++;
-    if (tier >= 2 && odd % 2) return; // half rate when the device is struggling
-    const dt = Math.min(0.1, (tier >= 2 ? 2 : 1) * gap / 1000 || 0.016), now = ms / 1000;
+    if ((tier >= 2 || (mode === 'studio' && !busy)) && odd % 2) return; // half rate for the main page and for struggling devices
+    const dt = Math.min(0.1, (ms - drawn) / 1000 || 0.016), now = ms / 1000; drawn = ms;
     listen(dt);
     if (odd % 12 < 2) measure();
     if (gl && !canvas.hidden) {
@@ -218,14 +232,19 @@ void main(){
       gl.uniform2f(loc.r, canvas.width, canvas.height); one('t', calm.matches ? 0 : now % 1000);
       for (const k of ['bt','lo','hi','kick','ten','air','brk','shock']) one(k, k === 'bt' ? m.bt % 512 : m[k]);
       gl.uniform3fv(loc.a, m.a); gl.uniform3fv(loc.b, m.b);
-      pads.forEach((p, i) => {
+      one('dim', mode === 'studio' ? 0.85 : 1);
+      for (let i = list.length; i < 3; i++) {
+        const h = hits[i - 1]; h.e *= Math.exp(-dt * 6);
+        gl.uniform3f(loc['p' + i], h.x || 0, h.y || 0, h.e > 0.01 ? 0.42 * h.e : 0); gl.uniform3fv(loc['c' + i], h.c || m.a);
+      }
+      list.forEach((p, i) => {
         const r = p.rect; if (!r) return;
         gl.uniform3f(loc['p' + i], (r.left + p.x * r.width - innerWidth / 2) / innerHeight, (innerHeight / 2 - r.top - (1 - p.y) * r.height) / innerHeight, 0.05 + 0.5 * Math.max(0, p.e - 0.22));
         gl.uniform3fv(loc['c' + i], COLOR[p.kind]());
       });
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    for (const p of pads) if (p.rect && p.rect.bottom > 0 && p.rect.top < innerHeight) drawPad(p, now, dt);
+    for (const p of list) if (p.rect && p.rect.width && p.rect.bottom > 0 && p.rect.top < innerHeight) drawPad(p, now, dt);
   }
   let ready = false;
   function start() {
@@ -235,6 +254,7 @@ void main(){
     setTier(tier); measure(); raf = requestAnimationFrame(frame);
   }
   function stop() { running = false; cancelAnimationFrame(raf); }
+  document.body.prepend(canvas);
   window.addEventListener('resize', () => { if (running) { setTier(tier); measure(); } });
-  return {canvas, LIGHTS, addPad, step, drop, start, stop, onStep, get running() { return running; }, get tier() { return tier; }, get webgl() { return !!gl; }, get music() { return m; }};
+  return {canvas, LIGHTS, addPad, step, hit, drop, start, stop, setMode, get mode() { return mode; }, onStep, get running() { return running; }, get tier() { return tier; }, get webgl() { return !!gl; }, get music() { return m; }};
 })();

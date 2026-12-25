@@ -33,9 +33,22 @@ async def run():
             await page.click("#onboardCloseBtn")
             js = page.evaluate
             wait = page.wait_for_timeout
-            check(not await js("SP_STAGE.running"), "idle until opened")
+            check(await js("SP_STAGE.running && SP_STAGE.mode === 'studio'"), "main page has the dim room")
+            # Main page: running states are visible and the sound stays on time.
+            check(await js("[...document.querySelectorAll('.pad-modes .lit')].map(e => e.id).join() === 'mTrigger'"), "one pad mode is lit")
+            await page.click("#mMute") if await page.locator("#mMute").is_visible() else None
+            check(await js("getComputedStyle(document.querySelector('#mMute')).backgroundImage !== getComputedStyle(document.querySelector('#mTrigger')).backgroundImage"), "pad mode moves")
+            await page.click("#mTrigger")
+            quiet = await js("getComputedStyle(document.querySelector('#playBtn')).backgroundImage")
+            await page.click("#playBtn"); await wait(1200)
+            check(await js("getComputedStyle(document.querySelector('#playBtn')).backgroundImage") != quiet, "play is lit")
+            check(await js("""new Promise(done => { const pad = document.querySelectorAll('.pad')[0], rest = getComputedStyle(document.querySelectorAll('.pad')[15]).transform;
+                const id = setInterval(() => { if (pad.classList.contains('hit') && getComputedStyle(pad).transform !== rest) { clearInterval(id); done(true); } }, 10); setTimeout(() => done(false), 5000); })"""), "a pad lights up on its hit")
+            studio = await js(HORIZON, 4000)
+            check(studio > 0 and await js("!S.ecoMode"), f"scheduler on the main page {studio:.3f}")
+            await page.click("#stopBtn")
             await page.click("#liveBtn")
-            check(await js("SP_STAGE.running") and await js("SP_STAGE.webgl") == (mode == "webgl"), "starts")
+            check(await js("SP_STAGE.mode === 'live'") and await js("SP_STAGE.webgl") == (mode == "webgl"), "starts")
             await page.click("#live-playBtn"); await wait(1500)
             # Software rendering here is far slower than any real GPU, so this is the hard case.
             horizon = await js(HORIZON, 5000)
@@ -62,8 +75,8 @@ async def run():
             await js("S.ecoMode = true"); await wait(600)
             check(await js("SP_STAGE.tier >= 2"), "eco mode lowers quality")
             await page.click("#liveClose")
-            check(not await js("SP_STAGE.running"), "stops when closed")
-            print(f"{width}x{height} {mode}: failures={fails} errors={errors[:3]} horizon={horizon:.3f}s frame={cost:.1f}ms")
+            check(await js("SP_STAGE.mode === 'studio' && SP_STAGE.canvas.parentNode === document.body && SP_STAGE.canvas.hidden"), "main page rests in eco mode")
+            print(f"{width}x{height} {mode}: failures={fails} errors={errors[:3]} horizon={horizon:.3f}s main={studio:.3f}s frame={cost:.1f}ms")
             total += fails + errors
             await page.close()
         await browser.close()

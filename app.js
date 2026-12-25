@@ -629,7 +629,7 @@ function trigger(pad, vel=1, when=null, opts=null){
   const visualPad = (opts && typeof opts.visualPad === 'number') ? opts.visualPad : pad;
   if (pad === S.sel) { S.playhead = {t0:t, dur:Math.max(0.12, (slot.end-slot.start)/slot.rate/Math.max(0.25,slot.pitch)), sNorm:slot.startNorm, eNorm:slot.endNorm, grain:slot.grainDensity>0.03}; }
   const el = padEls[visualPad];
-  if (el) { const ms = Math.max(0, (t - S.ctx.currentTime)*1000); setTimeout(()=>{el.classList.add('hit'); setTimeout(()=>el.classList.remove('hit'),120);}, ms); }
+  if (el) { const ms = Math.max(0, (t - S.ctx.currentTime)*1000); setTimeout(()=>{el.classList.add('hit'); SP_STAGE.hit(el, PAD_COLORS[visualPad]); setTimeout(()=>el.classList.remove('hit'),120);}, ms); }
   if (when == null && !opts && S.rec && S.playing) {
     const p = S.patterns[S.pat]; const idx = curStep % 16; p.steps[pad][idx] = true; p.vel[pad][idx] = clamp(vel,0.3,1.1); refreshSteps();
   }
@@ -1677,21 +1677,22 @@ function wire(){
   };
   window.__spGetMasterDrive = () => clamp(S.params.drive || 0, 0, 0.65);
 
-  const xy=$('#xyPad'), dot=$('#xyDot'), xl=$('#xyXLine'), yl=$('#xyYLine'), xr=$('#xyRead');
+  const xy=$('#xyPad'), xr=$('#xyRead');
   const xyAxisToggle = $('#xyAxisToggle');
-  let xyDrag=false, xyAxis='drive';
+  let xyDrag=false, xyAxis='drive', xyAt=[0.5,0.5];
+  const xySkin = SP_STAGE.addPad(xy, 'main', () => xyAt, 'studio');
   const syncXYPosition = () => {
     const x = clamp(Math.log(Math.max(220, S.params.cutoff) / 220) / Math.log(18000 / 220), 0, 1);
     const y = xyAxis === 'drive'
       ? clamp((S.params.drive || 0) / 0.65, 0, 1)
       : clamp((S.params.reverb || 0) / 0.92, 0, 1);
-    dot.style.left=(x*100)+'%'; dot.style.top=((1-y)*100)+'%';
-    xl.style.top=((1-y)*100)+'%'; yl.style.left=(x*100)+'%';
+    xyAt = [x, y];
     const cTxt = S.params.cutoff>=1000 ? f2(S.params.cutoff/1000)+'k' : S.params.cutoff+'Hz';
     const axisValue = xyAxis === 'drive' ? Math.round(S.params.drive * 100) : Math.round(y * 100);
     xr.textContent = `CUT ${cTxt} · ${xyAxis === 'drive' ? 'DRIVE' : 'SPACE'} ${axisValue}%`;
   };
   window.__spSyncXY = syncXYPosition;
+  window.__spGetXYPosition = () => xyAt;
   xyAxisToggle.querySelectorAll('[data-xy-axis]').forEach(button => {
     button.addEventListener('click', () => {
       xyAxis = button.dataset.xyAxis;
@@ -1719,9 +1720,9 @@ function wire(){
     const r=xy.getBoundingClientRect();
     applyXYPosition((e.clientX-r.left)/r.width, 1-(e.clientY-r.top)/r.height);
   };
-  xy.addEventListener('pointerdown',async e=>{e.preventDefault();if(!S.on)await powerOn();pushUndo();xyDrag=true;xy.style.borderColor='var(--sky)';xy.style.boxShadow='inset 0 0 24px rgba(147,221,255,0.32)';xy.setPointerCapture(e.pointerId);setXY(e);});
+  xy.addEventListener('pointerdown',async e=>{e.preventDefault();if(!S.on)await powerOn();pushUndo();xyDrag=true;xy.classList.add('held');xySkin.hold(true);xy.setPointerCapture(e.pointerId);setXY(e);});
   xy.addEventListener('pointermove',e=>{if(xyDrag)setXY(e);});
-  const endXY=()=>{if(xyDrag)saveState();xyDrag=false;xy.style.borderColor='rgba(147,221,255,0.42)';xy.style.boxShadow='none';};
+  const endXY=()=>{if(xyDrag){saveState();xySkin.hold(false);}xyDrag=false;xy.classList.remove('held');};
   xy.addEventListener('pointerup',endXY); xy.addEventListener('pointercancel',endXY);
   syncXYPosition();
 

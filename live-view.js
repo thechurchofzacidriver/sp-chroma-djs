@@ -118,8 +118,8 @@ window.SP_LIVE = (() => {
 
   const low = el('div', 'live-row'); low.append(scenes, drums, chords, rates, air);
   const action = el('div', 'live-action'); action.append(moves, holds);
-  view.append(SP_STAGE.canvas, head, xyRow, bass, action, knobs, low, mutes);
-  bass.querySelectorAll('.live-pad').forEach((b, i) => b.style.setProperty('--c', SP_STAGE.LIGHTS[i][0]));
+  view.append(head, xyRow, bass, action, knobs, low, mutes);
+  bass.querySelectorAll('.live-pad').forEach((b, i) => { for (const e of [b, id('bassChip' + (i + 1))]) e.style.setProperty('--c', SP_STAGE.LIGHTS[i][0]); });
   document.body.append(view);
 
   id('trDrop').addEventListener('click', SP_STAGE.drop);
@@ -185,9 +185,9 @@ window.SP_LIVE = (() => {
   function open(on) {
     view.hidden = !on;
     clearInterval(timer);
-    if (on) { SP_STAGE.start(); shown = ''; shownTension = -1; paint(); timer = setInterval(paint, 100); }
+    if (on) { SP_STAGE.setMode('live', view); shown = ''; shownTension = -1; paint(); timer = setInterval(paint, 100); }
     else {
-      SP_STAGE.stop();
+      SP_STAGE.setMode('studio', document.body);
       pads.forEach(p => p.close());
       for (const kind of ['lpf','hpf','echo']) SP_PERF.hold(kind, false);
       for (const d of [8,16]) SP_LIVE_FX.repeat(d, false);
@@ -196,5 +196,6 @@ window.SP_LIVE = (() => {
   const enter = button('liveBtn', 'live-enter', '🎚 زنده', () => open(true));
   id('lockBtn').before(enter);
   window.addEventListener('keydown', e => { if (e.code === 'Escape' && !view.hidden) open(false); });
+  SP_STAGE.start();
   return {open, paint};
 })();

@@ -80,7 +80,7 @@
         Math.abs(driveValue - 0.325) < 0.001 &&
         driveLabel === `${Math.round(driveValue * 100)}%` &&
         document.querySelector('#xyRead').textContent.endsWith(`DRIVE ${Math.round(driveValue * 100)}%`) &&
-        Math.abs(parseFloat(document.querySelector('#xyDot').style.top) - 50) < 0.1);
+        Math.abs(window.__spGetXYPosition()[1] - 0.5) < 0.001);
       document.querySelector('#xyAxisToggle [data-xy-axis="space"]').click();
       const driveBeforeSpace = window.__spGetMasterDrive();
       window.__spSetXYPosition(0.5, 0.8);

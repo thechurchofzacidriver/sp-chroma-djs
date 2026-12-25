@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0A0D12">
+<meta name="theme-color" content="#07051A">
 <meta name="description" content="سمپلر، درام‌ماشین و بیس‌سینت برای اجرای زنده در مرورگر: ۱۶ پد، سکوئنسر، صحنه‌ها، افکت لحظه‌ای و MIDI؛ آفلاین و بدون نصب.">
 <link rel="canonical" href="https://thechurchofzacidriver.github.io/sp-chroma-djs/">
 <meta property="og:type" content="website"><meta property="og:locale" content="fa_IR">
@@ -121,11 +121,11 @@
         <div class="pads-head">
           <div class="sec-title"><span class="sec-dot"></span>۱۶ پد اجرایی</div>
           <div class="pad-modes" role="group" aria-label="حالت پدها">
-            <button id="mTrigger" class="mode-btn on" type="button" title="نواختن عادی ۱۶ پد">نواختن</button>
+            <button id="mTrigger" class="mode-btn lit" type="button" title="نواختن عادی ۱۶ پد">نواختن</button>
             <button id="mChroma" class="mode-btn" type="button" title="نواختن پد انتخاب‌شده با گام‌های موسیقی">ملودی</button>
             <button id="mSlice" class="mode-btn" type="button" title="تقسیم سمپل به ۱۶ برش">برش</button>
             <button id="mMute" class="mode-btn" type="button" title="بی‌صدا / باصدا کردن هر پد">بی‌صدا</button>
-            <button id="holdBtn" class="mode-btn" type="button" title="نگه‌داشتن صدای پد (Hold)">نگهدار</button>
+            <button id="holdBtn" class="mode-btn" type="button" title="Hold: پد انتخاب‌شده نگه داشته می‌شود؛ دوباره بزن تا خاموش شود">Hold</button>
             <button id="euclidBtn" class="mode-btn" type="button" title="تولید الگوی ریتمیک اقلیدسی برای پد">اقلیدسی</button>
             <button id="songBtn" class="mode-btn" type="button" title="چرخیدن خودکار بین الگوهای A تا D">زنجیره A-D</button>
           </div>
@@ -412,10 +412,6 @@
         </div>
       </div>
       <div id="xyPad" class="xy-pad" title="صفحه لمسی XY برای کنترل همزمان فیلتر و ریورب">
-        <div class="xy-grid"></div>
-        <div id="xyXLine" class="xy-line x"></div>
-        <div id="xyYLine" class="xy-line y"></div>
-        <div id="xyDot" class="xy-dot"></div>
         <span id="xyRead" class="xy-read">CUT · SPACE</span>
       </div>
 
@@ -424,7 +420,7 @@
 
       <div class="fx-footer">
         <span id="v2LimBadge" class="lim-badge">● LIM -1.0 dBFS</span>
-        <span class="fx-meta">T2 · TITANIUM</span>
+        <span class="fx-meta">SP-CHROMA</span>
       </div>
 
       <!-- Synced native FX sliders (kept for app.js bindings & Menu deep FX) -->
@@ -604,6 +600,7 @@
 <script src="bass-styles.js"></script>
 <script src="bass-engine.js"></script>
 <script src="chord-engine.js"></script>
+<script src="live-stage.js"></script>
 <script src="app.js"></script>
 <script src="knobs-ui.js"></script>
 <script src="bass-ui.js"></script>
@@ -612,7 +609,6 @@
 <script src="live-fx.js"></script>
 <script src="perform.js"></script>
 <script src="presets.js"></script>
-<script src="live-stage.js"></script>
 <script src="live-view.js"></script>
 </body>
 </html>
