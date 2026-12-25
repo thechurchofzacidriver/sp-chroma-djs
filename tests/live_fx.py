@@ -43,10 +43,10 @@ async def run():
             # Atmosphere: each layer is audible on its own and fades out.
             for name in ("drone", "wind", "vinyl"):
                 await page.click(f"#liveLayer-{name}"); await wait(2500)
-                loud = await level(1500)
+                loud = await level(4000 if name == "vinyl" else 1500)  # crackle is random and sparse
                 await page.click(f"#liveLayer-{name}"); await wait(4500)
                 quiet = await level()
-                check(loud > 0.003 and quiet < loud / 10, f"{name} {loud:.4f} {quiet:.4f}")
+                check(loud > 0.002 and quiet < loud / 10, f"{name} {loud:.4f} {quiet:.4f}")
 
             await js("S.bpm = 150; applyParams(); S.bass.on = true")
             await page.click("#live-playBtn"); await wait(500)

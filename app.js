@@ -1332,7 +1332,7 @@ function drawWave(){
 let lastDrawMs = 0;
 function frame(ts){
   requestAnimationFrame(frame);
-  if(S.ctx){while(drawQ.length&&drawQ[0].t<=S.ctx.currentTime){const q=drawQ.shift(), s=q.s; SP_CHORD_UI.step(q.chord); SP_BASS_UI.step(s);stepEls.forEach((e,i)=>e.classList.toggle('play',i===s)); matrixCells.forEach(rc=>rc.forEach((c,i)=>c.classList.toggle('play',i===s)));}}
+  if(S.ctx){while(drawQ.length&&drawQ[0].t<=S.ctx.currentTime){const q=drawQ.shift(), s=q.s; SP_CHORD_UI.step(q.chord); SP_BASS_UI.step(s);SP_STAGE.step(s);stepEls.forEach((e,i)=>e.classList.toggle('play',i===s)); matrixCells.forEach(rc=>rc.forEach((c,i)=>c.classList.toggle('play',i===s)));}}
   const minGap = S.ecoMode ? 33 : 16; // 30 fps in ECO mode
   if (ts - lastDrawMs >= minGap) {
     lastDrawMs = ts;

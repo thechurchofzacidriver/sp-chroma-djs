@@ -70,7 +70,7 @@ window.SP_LIVE_FX = (() => {
     if (build) build.bar++;
     if (dropNext || (build && build.bar >= build.bars)) {
       build = null; dropNext = false; S.brk = false; S.brkNext = null;
-      setTimeout(() => { if (S.playing) setTension(0); SP_PERF.paint(); }, Math.max(0, (t - S.ctx.currentTime) * 1000));
+      setTimeout(() => { if (S.playing) { setTension(0); SP_STAGE.drop(); } SP_PERF.paint(); }, Math.max(0, (t - S.ctx.currentTime) * 1000));
       tension = 0; impact(t);
     } else if (build && build.bar === build.bars - 1) {
       S.brk = build.broke = true; // kick and bass leave for the last bar
